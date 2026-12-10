@@ -1,0 +1,124 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Check, Heart, ShoppingCart } from 'lucide-react';
+import { Product } from '../types';
+import { calcDiscountPercent, formatUZS } from '../lib/format';
+import { useCart } from '../context/CartContext';
+import { useFavorites } from '../context/FavoritesContext';
+
+interface ProductCardProps {
+  product: Product;
+}
+
+export function ProductCard({ product }: ProductCardProps) {
+  const { addToCart } = useCart();
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const [added, setAdded] = useState(false);
+
+  const fav = isFavorite(product.id);
+  const discount = calcDiscountPercent(product.price, product.old_price);
+  const inStock = product.stock > 0;
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const res = addToCart(product, 1);
+    if (res.ok) {
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1200);
+    }
+  };
+
+  const handleFav = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleFavorite(product.id);
+  };
+
+  return (
+    <Link
+      to={`/product/${product.slug}`}
+      className="gz-card gz-card-hover group flex flex-col overflow-hidden"
+    >
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0b0b12]">
+        <img
+          src={product.image_url}
+          alt={product.name}
+          loading="lazy"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src =
+              'https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80';
+          }}
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#12121c] via-transparent to-transparent opacity-60" />
+
+        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          {discount && (
+            <span className="rounded-lg bg-gradient-to-r from-rose-500 to-pink-600 px-2.5 py-1 text-xs font-bold text-white shadow">
+              -{discount}%
+            </span>
+          )}
+          {product.is_featured && (
+            <span className="rounded-lg bg-violet-600/90 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+              Хит
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleFav}
+          aria-label="В избранное"
+          className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-all ${
+            fav
+              ? 'border-rose-500/50 bg-rose-500/20 text-rose-400'
+              : 'border-white/15 bg-black/50 text-zinc-300 hover:text-white hover:border-white/30'
+          }`}
+        >
+          <Heart className={`h-4 w-4 ${fav ? 'fill-rose-400' : ''}`} />
+        </button>
+      </div>
+
+      <div className="flex flex-1 flex-col p-4">
+        <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
+          <span className="font-medium text-cyan-400">{product.brand}</span>
+          <span className={inStock ? 'text-emerald-400' : 'text-rose-400'}>
+            {inStock ? `В наличии (${product.stock})` : 'Нет в наличии'}
+          </span>
+        </div>
+
+        <h3 className="mb-3 line-clamp-2 text-base font-semibold text-zinc-100 group-hover:text-white transition-colors">
+          {product.name}
+        </h3>
+
+        <div className="mt-auto flex items-end justify-between gap-3 pt-2 border-t border-white/[0.06]">
+          <div>
+            {product.old_price && (
+              <p className="text-xs text-zinc-500 line-through">
+                {formatUZS(product.old_price)}
+              </p>
+            )}
+            <p className="text-base font-bold text-white">{formatUZS(product.price)}</p>
+          </div>
+
+          <button
+            type="button"
+            disabled={!inStock}
+            onClick={handleAdd}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
+              added
+                ? 'bg-emerald-500 text-zinc-950'
+                : inStock
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white hover:brightness-110 shadow-md shadow-violet-600/20'
+                : 'bg-white/5 text-zinc-600 cursor-not-allowed'
+            }`}
+            title="Добавить в корзину"
+          >
+            {added ? <Check className="h-4.5 w-4.5" /> : <ShoppingCart className="h-4.5 w-4.5" />}
+          </button>
+        </div>
+      </div>
+    </Link>
+  );
+}
