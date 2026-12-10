@@ -15,9 +15,27 @@ validateEnv();
 const app = express();
 
 app.use(helmet());
+const allowedOrigins = [
+  env.frontendUrl ? env.frontendUrl.replace(/\/+$/, '') : '',
+  'https://game-zone-frontend-one.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000',
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: env.frontendUrl ? [env.frontendUrl, 'http://localhost:5173', 'http://localhost:3000'] : '*',
+    origin: (origin, callback) => {
+      if (
+        !origin ||
+        env.frontendUrl === '*' ||
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app')
+      ) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
     credentials: true,
   })
 );
