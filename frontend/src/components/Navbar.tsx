@@ -141,7 +141,7 @@ export function Navbar() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Поиск товаров..."
-              className="gz-input pl-10"
+              className="gz-input !pl-10"
             />
           </form>
           <div className="flex flex-col gap-2">

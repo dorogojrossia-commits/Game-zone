@@ -102,26 +102,28 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.name}
         </h3>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2 border-t border-white/[0.06]">
-          <div className="min-w-0">
+        <div className="mt-auto space-y-3 pt-3 border-t border-white/[0.06]">
+          <div>
             {product.old_price && (
               <p className="text-xs text-zinc-500 line-through">
                 {formatUZS(product.old_price)}
               </p>
             )}
-            <p className="text-base font-bold text-white truncate">{formatUZS(product.price)}</p>
+            <p className="text-base sm:text-lg font-extrabold text-white whitespace-nowrap">
+              {formatUZS(product.price)}
+            </p>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2">
             {inStock && (
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="flex h-10 items-center gap-1 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-2.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all"
+                className="flex flex-1 h-10 items-center justify-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all whitespace-nowrap"
                 title="Купить сейчас"
               >
-                <Zap className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Купить</span>
+                <Zap className="h-3.5 w-3.5 shrink-0" />
+                <span>Купить</span>
               </button>
             )}
 
@@ -129,16 +131,25 @@ export function ProductCard({ product }: ProductCardProps) {
               type="button"
               disabled={!inStock}
               onClick={handleAdd}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all ${
+              className={`flex h-10 items-center justify-center gap-1.5 rounded-xl transition-all ${
+                inStock ? 'w-11 shrink-0' : 'w-full'
+              } ${
                 added
                   ? 'bg-emerald-500 text-zinc-950'
                   : inStock
                   ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white hover:brightness-110 shadow-md shadow-violet-600/20'
-                  : 'bg-white/5 text-zinc-600 cursor-not-allowed'
+                  : 'bg-white/5 text-zinc-500 text-xs font-medium cursor-not-allowed'
               }`}
               title="Добавить в корзину"
+              aria-label="Добавить в корзину"
             >
-              {added ? <Check className="h-4.5 w-4.5" /> : <ShoppingCart className="h-4.5 w-4.5" />}
+              {added ? (
+                <Check className="h-4.5 w-4.5" />
+              ) : inStock ? (
+                <ShoppingCart className="h-4.5 w-4.5" />
+              ) : (
+                <span>Нет в наличии</span>
+              )}
             </button>
           </div>
         </div>

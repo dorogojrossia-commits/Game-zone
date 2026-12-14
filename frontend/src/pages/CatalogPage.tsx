@@ -143,7 +143,7 @@ export function CatalogPage() {
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
               placeholder="Название или бренд..."
-              className="gz-input pl-9 py-2.5"
+              className="gz-input !pl-10 py-2.5"
             />
           </form>
 
@@ -255,6 +255,7 @@ export function CatalogPage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => updateParam('page', String(page - 1))}
+                aria-label="Предыдущая страница"
                 className="gz-btn-secondary px-3 py-2 disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -266,6 +267,7 @@ export function CatalogPage() {
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => updateParam('page', String(page + 1))}
+                aria-label="Следующая страница"
                 className="gz-btn-secondary px-3 py-2 disabled:opacity-40"
               >
                 <ChevronRight className="h-4 w-4" />

@@ -239,9 +239,9 @@ export function ProductDetailPage() {
                 type="button"
                 disabled={product.stock <= 0}
                 onClick={handleAddToCart}
-                className="gz-btn-primary flex-1 py-3.5"
+                className="gz-btn-primary flex-1 py-3.5 whitespace-nowrap"
               >
-                <ShoppingCart className="h-4.5 w-4.5" />
+                <ShoppingCart className="h-4.5 w-4.5 shrink-0" />
                 {product.stock > 0 ? 'Добавить в корзину' : 'Нет в наличии'}
               </button>
 
@@ -249,9 +249,9 @@ export function ProductDetailPage() {
                 <button
                   type="button"
                   onClick={handleBuyNow}
-                  className="gz-btn-secondary border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 py-3.5"
+                  className="gz-btn-secondary border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 py-3.5 whitespace-nowrap"
                 >
-                  <Zap className="h-4.5 w-4.5" />
+                  <Zap className="h-4.5 w-4.5 shrink-0" />
                   Купить сейчас
                 </button>
               )}

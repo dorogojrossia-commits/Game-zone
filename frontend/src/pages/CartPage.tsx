@@ -72,6 +72,7 @@ export function CartPage() {
                   <button
                     type="button"
                     onClick={() => updateQuantity(product.id, quantity - 1)}
+                    aria-label="Уменьшить количество"
                     className="p-2 text-zinc-400 hover:text-white"
                   >
                     <Minus className="h-4 w-4" />
@@ -83,6 +84,7 @@ export function CartPage() {
                     type="button"
                     disabled={quantity >= product.stock}
                     onClick={() => updateQuantity(product.id, quantity + 1)}
+                    aria-label="Увеличить количество"
                     className="p-2 text-zinc-400 hover:text-white disabled:opacity-30"
                   >
                     <Plus className="h-4 w-4" />
@@ -111,13 +113,13 @@ export function CartPage() {
         <div className="gz-card p-6 h-fit space-y-5">
           <h2 className="text-lg font-bold text-white">Итого по заказу</h2>
           <div className="space-y-2.5 border-y border-white/[0.08] py-4 text-sm">
-            <div className="flex justify-between text-zinc-400">
+            <div className="flex justify-between gap-4 text-zinc-400">
               <span>Товары ({totalCount} шт.)</span>
-              <span className="text-zinc-200">{formatUZS(totalAmount)}</span>
+              <span className="text-zinc-200 whitespace-nowrap">{formatUZS(totalAmount)}</span>
             </div>
-            <div className="flex justify-between text-zinc-400">
+            <div className="flex justify-between gap-4 text-zinc-400">
               <span>Доставка</span>
-              <span className="text-emerald-400">Рассчитывается при подтверждении</span>
+              <span className="text-emerald-400 text-right">По тарифам курьера</span>
             </div>
           </div>
           <div className="flex items-baseline justify-between">
