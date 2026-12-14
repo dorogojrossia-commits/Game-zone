@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, Heart, ShoppingCart } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Check, Heart, ShoppingCart, Zap } from 'lucide-react';
 import { Product } from '../types';
 import { calcDiscountPercent, formatUZS } from '../lib/format';
 import { useCart } from '../context/CartContext';
@@ -14,6 +14,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [added, setAdded] = useState(false);
+  const navigate = useNavigate();
 
   const fav = isFavorite(product.id);
   const discount = calcDiscountPercent(product.price, product.old_price);
@@ -26,6 +27,15 @@ export function ProductCard({ product }: ProductCardProps) {
     if (res.ok) {
       setAdded(true);
       setTimeout(() => setAdded(false), 1200);
+    }
+  };
+
+  const handleBuyNow = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const res = addToCart(product, 1);
+    if (res.ok) {
+      navigate('/checkout');
     }
   };
 
@@ -92,31 +102,45 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.name}
         </h3>
 
-        <div className="mt-auto flex items-end justify-between gap-3 pt-2 border-t border-white/[0.06]">
-          <div>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2 border-t border-white/[0.06]">
+          <div className="min-w-0">
             {product.old_price && (
               <p className="text-xs text-zinc-500 line-through">
                 {formatUZS(product.old_price)}
               </p>
             )}
-            <p className="text-base font-bold text-white">{formatUZS(product.price)}</p>
+            <p className="text-base font-bold text-white truncate">{formatUZS(product.price)}</p>
           </div>
 
-          <button
-            type="button"
-            disabled={!inStock}
-            onClick={handleAdd}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
-              added
-                ? 'bg-emerald-500 text-zinc-950'
-                : inStock
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white hover:brightness-110 shadow-md shadow-violet-600/20'
-                : 'bg-white/5 text-zinc-600 cursor-not-allowed'
-            }`}
-            title="Добавить в корзину"
-          >
-            {added ? <Check className="h-4.5 w-4.5" /> : <ShoppingCart className="h-4.5 w-4.5" />}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {inStock && (
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                className="flex h-10 items-center gap-1 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-2.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-all"
+                title="Купить сейчас"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Купить</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={!inStock}
+              onClick={handleAdd}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all ${
+                added
+                  ? 'bg-emerald-500 text-zinc-950'
+                  : inStock
+                  ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white hover:brightness-110 shadow-md shadow-violet-600/20'
+                  : 'bg-white/5 text-zinc-600 cursor-not-allowed'
+              }`}
+              title="Добавить в корзину"
+            >
+              {added ? <Check className="h-4.5 w-4.5" /> : <ShoppingCart className="h-4.5 w-4.5" />}
+            </button>
+          </div>
         </div>
       </div>
     </Link>

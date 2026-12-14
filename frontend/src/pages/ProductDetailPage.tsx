@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Check,
   Heart,
@@ -9,6 +9,7 @@ import {
   ShoppingCart,
   Star,
   Truck,
+  Zap,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { Product, ProductImage, Review } from '../types';
@@ -20,6 +21,7 @@ import { ProductCard } from '../components/ProductCard';
 
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { user } = useAuth();
@@ -71,6 +73,14 @@ export function ProductDetailPage() {
     const res = addToCart(product, quantity);
     setCartFeedback(res.message || '');
     setTimeout(() => setCartFeedback(''), 2500);
+  };
+
+  const handleBuyNow = () => {
+    if (!product) return;
+    const res = addToCart(product, quantity);
+    if (res.ok) {
+      navigate('/checkout');
+    }
   };
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
@@ -234,6 +244,17 @@ export function ProductDetailPage() {
                 <ShoppingCart className="h-4.5 w-4.5" />
                 {product.stock > 0 ? 'Добавить в корзину' : 'Нет в наличии'}
               </button>
+
+              {product.stock > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBuyNow}
+                  className="gz-btn-secondary border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 py-3.5"
+                >
+                  <Zap className="h-4.5 w-4.5" />
+                  Купить сейчас
+                </button>
+              )}
 
               <button
                 type="button"

@@ -290,4 +290,20 @@ router.post('/categories', async (req: AuthenticatedRequest, res: Response) => {
   }
 });
 
+router.delete('/categories/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from('categories').delete().eq('id', req.params.id);
+    if (error) {
+      res.status(400).json({
+        error: 'Нельзя удалить категорию, в которой есть товары. Сначала переместите или удалите товары.',
+      });
+      return;
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 export default router;

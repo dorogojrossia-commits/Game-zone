@@ -4,6 +4,7 @@ import {
   Bot,
   Box,
   Edit3,
+  FolderTree,
   Plus,
   ShoppingBag,
   Trash2,
@@ -24,7 +25,12 @@ interface AdminStats {
 
 export function AdminPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<'products' | 'orders' | 'telegram'>('products');
+  const [tab, setTab] = useState<'products' | 'categories' | 'orders' | 'telegram'>('products');
+
+  const [catName, setCatName] = useState('');
+  const [catSlug, setCatSlug] = useState('');
+  const [catImageUrl, setCatImageUrl] = useState('');
+  const [catMsg, setCatMsg] = useState('');
 
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -198,6 +204,56 @@ export function AdminPage() {
     );
   };
 
+  const handlePaymentStatus = async (orderId: string, payment_status: string) => {
+    await apiFetch(`/api/admin/orders/${orderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ payment_status }),
+    });
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, payment_status: payment_status as Order['payment_status'] } : o
+      )
+    );
+  };
+
+  const handleCategoryCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatMsg('');
+    try {
+      await apiFetch('/api/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: catName,
+          slug:
+            catSlug ||
+            catName
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/gi, '-')
+              .replace(/(^-|-$)/g, ''),
+          image_url: catImageUrl || null,
+        }),
+      });
+      setCatName('');
+      setCatSlug('');
+      setCatImageUrl('');
+      setCatMsg('Категория добавлена!');
+      await loadAdminData();
+    } catch (err) {
+      setCatMsg(`Ошибка: ${(err as Error).message}`);
+    }
+  };
+
+  const handleCategoryDelete = async (id: string) => {
+    if (!confirm('Удалить категорию?')) return;
+    setCatMsg('');
+    try {
+      await apiFetch(`/api/admin/categories/${id}`, { method: 'DELETE' });
+      await loadAdminData();
+    } catch (err) {
+      setCatMsg(`Ошибка: ${(err as Error).message}`);
+    }
+  };
+
   const handleSetWebhook = async (e: React.FormEvent) => {
     e.preventDefault();
     setWebhookResult('');
@@ -239,7 +295,7 @@ export function AdminPage() {
           <p className="text-sm text-zinc-400">Управление товарами, заказами и Telegram-ботом</p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTab('products')}
@@ -248,7 +304,17 @@ export function AdminPage() {
             }`}
           >
             <Box className="inline h-4 w-4 mr-1.5" />
-            Товары
+            Товары ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('categories')}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+              tab === 'categories' ? 'bg-violet-600 text-white' : 'bg-white/5 text-zinc-300'
+            }`}
+          >
+            <FolderTree className="inline h-4 w-4 mr-1.5" />
+            Категории ({categories.length})
           </button>
           <button
             type="button"
@@ -474,6 +540,69 @@ export function AdminPage() {
             ))}
           </div>
         </div>
+      ) : tab === 'categories' ? (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <form onSubmit={handleCategoryCreate} className="gz-card p-6 space-y-4 h-fit">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Plus className="h-5 w-5 text-cyan-400" />
+              Новая категория
+            </h2>
+            <input
+              type="text"
+              required
+              placeholder="Название (например: Стриминг)"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              className="gz-input"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Slug (например: streaming)"
+              value={catSlug}
+              onChange={(e) => setCatSlug(e.target.value)}
+              className="gz-input"
+            />
+            <input
+              type="url"
+              placeholder="URL изображения (необязательно)"
+              value={catImageUrl}
+              onChange={(e) => setCatImageUrl(e.target.value)}
+              className="gz-input"
+            />
+            {catMsg && <p className="text-xs text-cyan-400">{catMsg}</p>}
+            <button type="submit" className="gz-btn-primary w-full">
+              Добавить категорию
+            </button>
+          </form>
+
+          <div className="lg:col-span-2 space-y-3">
+            {categories.map((c) => (
+              <div key={c.id} className="gz-card p-4 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {c.image_url && (
+                    <img
+                      src={c.image_url}
+                      alt={c.name}
+                      className="h-12 w-14 rounded-xl object-cover border border-white/10 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-bold text-white truncate">{c.name}</p>
+                    <p className="text-xs text-zinc-400">slug: {c.slug}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCategoryDelete(c.id)}
+                  className="gz-btn-secondary px-3 py-2 text-xs text-rose-400 hover:border-rose-500/40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : tab === 'orders' ? (
         <div className="space-y-4">
           {orders.map((o) => {
@@ -492,7 +621,7 @@ export function AdminPage() {
                       {o.delivery_address} • {new Date(o.created_at).toLocaleString('ru-RU')}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${st.color}`}>
                       {st.label}
                     </span>
@@ -508,8 +637,28 @@ export function AdminPage() {
                       <option value="delivered">Доставлен</option>
                       <option value="cancelled">Отменён</option>
                     </select>
+                    <select
+                      value={o.payment_status}
+                      onChange={(e) => handlePaymentStatus(o.id, e.target.value)}
+                      className="gz-input w-auto py-1.5 text-xs"
+                    >
+                      <option value="pending">Оплата: ожидает</option>
+                      <option value="paid">Оплата: оплачен</option>
+                      <option value="failed">Оплата: ошибка</option>
+                      <option value="refunded">Оплата: возврат</option>
+                    </select>
                   </div>
                 </div>
+                {(o.order_items || []).length > 0 && (
+                  <div className="rounded-xl bg-[#0b0b12] border border-white/[0.06] p-3 space-y-1 text-xs text-zinc-300">
+                    {(o.order_items || []).map((item) => (
+                      <div key={item.id} className="flex justify-between">
+                        <span>{item.product_name} × {item.quantity}</span>
+                        <span>{formatUZS(item.unit_price * item.quantity)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="text-sm font-bold text-cyan-400">
                   Сумма: {formatUZS(o.total_amount)}
                 </div>
