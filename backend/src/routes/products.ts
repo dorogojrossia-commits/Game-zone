@@ -43,10 +43,11 @@ router.get('/', async (req: Request, res: Response) => {
 
     let categoryIdFilter: string | null = null;
     if (category) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(category);
       const { data: cat } = await supabase
         .from('categories')
         .select('id')
-        .or(`slug.eq.${category},id.eq.${category}`)
+        .eq(isUuid ? 'id' : 'slug', category)
         .maybeSingle();
 
       if (!cat) {
