@@ -2,6 +2,7 @@ import { env } from '../config/env';
 import { getSupabaseAdmin } from '../config/supabase';
 
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
+const DEFAULT_STORE_URL = 'https://game-zone-frontend-one.vercel.app';
 
 interface TelegramMessage {
   message_id: number;
@@ -21,6 +22,12 @@ export interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
+}
+
+function getStoreUrl(): string {
+  const url = env.frontendUrl?.trim();
+  if (!url || url === '*') return DEFAULT_STORE_URL;
+  return url.replace(/\/+$/, '');
 }
 
 function formatUZS(amount: number): string {
@@ -68,6 +75,22 @@ export async function setTelegramWebhook(webhookUrl: string): Promise<unknown> {
     payload.secret_token = env.telegramWebhookSecret;
   }
   return callTelegramApi('setWebhook', payload);
+}
+
+function getMainMenuKeyboard(storeUrl: string) {
+  return {
+    inline_keyboard: [
+      [{ text: '🌐 Открыть магазин GameZone', url: storeUrl }],
+      [
+        { text: '🔥 Популярные товары', callback_data: 'menu:featured' },
+        { text: '📂 Категории', callback_data: 'menu:categories' },
+      ],
+      [
+        { text: '🛒 Каталог', url: `${storeUrl}/catalog` },
+        { text: '📞 Контакты', url: `${storeUrl}/contacts` },
+      ],
+    ],
+  };
 }
 
 export async function sendOrderNotification(
@@ -171,21 +194,29 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   const chatId = message.chat.id;
   const text = message.text.trim();
   const isAdminChat = String(chatId) === String(env.telegramAdminChatId);
+  const storeUrl = getStoreUrl();
 
-  if (text.startsWith('/start')) {
-    const storeUrl = env.frontendUrl || 'https://gamezone.uz';
+  if (text.startsWith('/start') || text.startsWith('/menu') || text.startsWith('/shop')) {
     await sendTelegramMessage(
       chatId,
       [
         `🎮 <b>Добро пожаловать в GameZone!</b>`,
         ``,
-        `Мы — магазин премиальной игровой периферии, мониторов и комплектующих в Узбекистане.`,
-        `🌐 Каталог: ${storeUrl}`,
+        `Премиальные игровые мышки, клавиатуры, наушники, мониторы и комплектующие в Узбекистане.`,
+        `Нажмите кнопку ниже, чтобы открыть сайт, посмотреть каталог или выбрать товары прямо здесь.`,
         isAdminChat
-          ? `\n🔐 <b>Режим администратора активен.</b>\nДоступные команды:\n/orders — последние заказы\n/stats — статистика магазина`
-          : `\nДля оформления заказа перейдите на сайт и выберите нужные товары.`,
-      ].join('\n')
+          ? `\n🔐 <b>Режим администратора активен:</b>\n/orders — последние заказы\n/stats — статистика магазина`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      { reply_markup: getMainMenuKeyboard(storeUrl) }
     );
+    return;
+  }
+
+  if (text.startsWith('/catalog')) {
+    await sendFeaturedProducts(chatId, storeUrl);
     return;
   }
 
@@ -240,14 +271,110 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     return;
   }
 
+  // Search products by user text query
+  const supabase = getSupabaseAdmin();
+  const { data: found } = await supabase
+    .from('products')
+    .select('name, slug, price, brand, stock')
+    .eq('is_active', true)
+    .or(`name.ilike.%${text}%,brand.ilike.%${text}%`)
+    .limit(5);
+
+  if (found && found.length > 0) {
+    const lines = found.map(
+      (p, i) =>
+        `${i + 1}. <b>${escapeHtml(p.name)}</b> — ${formatUZS(p.price)} (${
+          p.stock > 0 ? 'в наличии' : 'нет'
+        })\n👉 ${storeUrl}/product/${p.slug}`
+    );
+    await sendTelegramMessage(
+      chatId,
+      `🔍 <b>Найдено по запросу «${escapeHtml(text)}»:</b>\n\n${lines.join('\n\n')}`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔎 Смотреть всё на сайте', url: `${storeUrl}/catalog?search=${encodeURIComponent(text)}` }],
+          ],
+        },
+      }
+    );
+    return;
+  }
+
   await sendTelegramMessage(
     chatId,
-    'Используйте /start для начала работы с ботом GameZone.'
+    `Напишите название товара (например: <code>Logitech</code>, <code>Razer</code>, <code>Wooting</code>) или откройте наш магазин на сайте:`,
+    { reply_markup: getMainMenuKeyboard(storeUrl) }
   );
+}
+
+async function sendFeaturedProducts(chatId: number, storeUrl: string): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { data: products } = await supabase
+    .from('products')
+    .select('name, slug, price, stock')
+    .eq('is_active', true)
+    .eq('is_featured', true)
+    .limit(5);
+
+  if (!products || products.length === 0) {
+    await sendTelegramMessage(chatId, `Каталог доступен на сайте: ${storeUrl}/catalog`);
+    return;
+  }
+
+  const lines = products.map(
+    (p, i) =>
+      `${i + 1}. <b>${escapeHtml(p.name)}</b> — ${formatUZS(p.price)}\n👉 ${storeUrl}/product/${p.slug}`
+  );
+
+  await sendTelegramMessage(
+    chatId,
+    `🔥 <b>Популярные товары GameZone:</b>\n\n${lines.join('\n\n')}`,
+    {
+      reply_markup: {
+        inline_keyboard: [[{ text: '🛒 Открыть весь каталог', url: `${storeUrl}/catalog` }]],
+      },
+    }
+  );
+}
+
+async function sendCategoriesMenu(chatId: number, storeUrl: string): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { data: categories } = await supabase
+    .from('categories')
+    .select('name, slug')
+    .order('name', { ascending: true });
+
+  if (!categories || categories.length === 0) {
+    await sendTelegramMessage(chatId, `Категории на сайте: ${storeUrl}/categories`);
+    return;
+  }
+
+  const buttons = categories.map((c) => [
+    { text: c.name, url: `${storeUrl}/catalog?category=${c.slug}` },
+  ]);
+
+  await sendTelegramMessage(chatId, `📂 <b>Выберите категорию на сайте:</b>`, {
+    reply_markup: { inline_keyboard: buttons },
+  });
 }
 
 async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> {
   const data = query.data || '';
+  const storeUrl = getStoreUrl();
+
+  if (data === 'menu:featured' && query.message) {
+    await callTelegramApi('answerCallbackQuery', { callback_query_id: query.id });
+    await sendFeaturedProducts(query.message.chat.id, storeUrl);
+    return;
+  }
+
+  if (data === 'menu:categories' && query.message) {
+    await callTelegramApi('answerCallbackQuery', { callback_query_id: query.id });
+    await sendCategoriesMenu(query.message.chat.id, storeUrl);
+    return;
+  }
+
   if (!data.startsWith('order_status:')) {
     await callTelegramApi('answerCallbackQuery', { callback_query_id: query.id });
     return;
