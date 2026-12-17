@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Gamepad2, Mail, MapPin, Phone } from 'lucide-react';
+import { Gamepad2, Mail, MapPin, Phone, Send } from 'lucide-react';
 
 export function Footer() {
   return (
@@ -65,6 +65,17 @@ export function Footer() {
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 text-blue-400 shrink-0" />
                 <span>support@gamezone.uz</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Send className="h-4 w-4 text-cyan-400 shrink-0" />
+                <a
+                  href="https://t.me/gamezone202_bot"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-400 hover:text-cyan-300 transition-colors font-medium"
+                >
+                  @gamezone202_bot
+                </a>
               </li>
             </ul>
           </div>

@@ -5,6 +5,7 @@ import {
   Heart,
   Menu,
   Search,
+  Send,
   ShieldCheck,
   ShoppingCart,
   User,
@@ -87,6 +88,17 @@ export function Navbar() {
         </form>
 
         <div className="flex items-center gap-2">
+          <a
+            href="https://t.me/gamezone202_bot"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Telegram-бот @gamezone202_bot"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 hover:text-white transition-all"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>@gamezone202_bot</span>
+          </a>
+
           <Link
             to="/favorites"
             title="Избранное"
@@ -163,6 +175,16 @@ export function Navbar() {
             <Link to="/contacts" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
               Контакты и поддержка
             </Link>
+            <a
+              href="https://t.me/gamezone202_bot"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileOpen(false)}
+              className="px-3 py-2 rounded-lg bg-cyan-500/10 text-cyan-300 text-sm font-medium flex items-center gap-2"
+            >
+              <Send className="h-4 w-4" />
+              Telegram-бот @gamezone202_bot
+            </a>
             {isAdmin && (
               <Link to="/admin" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg bg-violet-500/15 text-violet-300 text-sm font-medium">
                 Админ-панель

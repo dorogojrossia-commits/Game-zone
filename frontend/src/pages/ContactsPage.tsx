@@ -60,6 +60,14 @@ export function ContactsPage() {
             <div>
               <h3 className="font-semibold text-white">Телефон / Telegram</h3>
               <p className="text-sm text-zinc-400 mt-1">+998 (90) 123-45-67</p>
+              <a
+                href="https://t.me/gamezone202_bot"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block mt-1.5 text-sm font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
+              >
+                @gamezone202_bot →
+              </a>
             </div>
           </div>
 
