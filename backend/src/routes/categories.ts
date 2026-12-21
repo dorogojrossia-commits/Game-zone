@@ -16,6 +16,7 @@ router.get('/', async (_req: Request, res: Response) => {
       return;
     }
 
+    res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     res.json({ categories: data || [] });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

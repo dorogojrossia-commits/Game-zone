@@ -12,8 +12,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { invalidateApiCache } from '../lib/cache';
 import { ORDER_STATUS_LABELS, formatUZS } from '../lib/format';
 import { Category, Order, Product } from '../types';
+
+interface SpecRow {
+  key: string;
+  value: string;
+}
+
+const DEFAULT_SPECS: SpecRow[] = [{ key: 'Гарантия', value: '12 месяцев' }];
 
 interface AdminStats {
   productsCount: number;
@@ -49,7 +57,7 @@ export function AdminPage() {
   const [stock, setStock] = useState('10');
   const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
-  const [specsJson, setSpecsJson] = useState('{\n  "Гарантия": "12 месяцев"\n}');
+  const [specRows, setSpecRows] = useState<SpecRow[]>(DEFAULT_SPECS);
   const [isFeatured, setIsFeatured] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -98,7 +106,7 @@ export function AdminPage() {
     setStock('10');
     setImageUrl('');
     setDescription('');
-    setSpecsJson('{\n  "Гарантия": "12 месяцев"\n}');
+    setSpecRows(DEFAULT_SPECS);
     setIsFeatured(false);
   };
 
@@ -113,7 +121,11 @@ export function AdminPage() {
     setStock(String(p.stock));
     setImageUrl(p.image_url);
     setDescription(p.description);
-    setSpecsJson(JSON.stringify(p.specifications || {}, null, 2));
+    const entries = Object.entries(p.specifications || {}).map(([k, v]) => ({
+      key: k,
+      value: String(v),
+    }));
+    setSpecRows(entries.length > 0 ? entries : DEFAULT_SPECS);
     setIsFeatured(p.is_featured);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -142,15 +154,24 @@ export function AdminPage() {
     setSavingProduct(true);
     setFormMsg('');
     try {
-      const parsedSpecs = JSON.parse(specsJson || '{}');
+      const parsedSpecs: Record<string, string> = {};
+      for (const row of specRows) {
+        const k = row.key.trim();
+        const v = row.value.trim();
+        if (k && v) parsedSpecs[k] = v;
+      }
+
+      const autoSlug =
+        slug.trim() ||
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/gi, '-')
+          .replace(/(^-|-$)/g, '') ||
+        `product-${Date.now()}`;
+
       const payload = {
         name,
-        slug:
-          slug ||
-          name
-            .toLowerCase()
-            .replace(/[^a-z0-9а-яё]+/gi, '-')
-            .replace(/(^-|-$)/g, ''),
+        slug: autoSlug,
         brand,
         category_id: categoryId,
         price: Number(price),
@@ -164,21 +185,26 @@ export function AdminPage() {
       };
 
       if (editingId) {
-        await apiFetch(`/api/admin/products/${editingId}`, {
+        const res = await apiFetch<{ product: Product }>(`/api/admin/products/${editingId}`, {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
+        setProducts((prev) => prev.map((p) => (p.id === editingId ? res.product : p)));
         setFormMsg('Товар обновлён!');
       } else {
-        await apiFetch('/api/admin/products', {
+        const res = await apiFetch<{ product: Product }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        setProducts((prev) => [res.product, ...prev]);
+        setStats((prev) =>
+          prev ? { ...prev, productsCount: prev.productsCount + 1 } : prev
+        );
         setFormMsg('Товар добавлен!');
       }
 
+      invalidateApiCache('/api/products');
       resetForm();
-      await loadAdminData();
     } catch (err) {
       setFormMsg(`Ошибка: ${(err as Error).message}`);
     } finally {
@@ -189,7 +215,11 @@ export function AdminPage() {
   const handleDeleteProduct = async (id: string) => {
     if (!confirm('Удалить этот товар?')) return;
     await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
-    await loadAdminData();
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setStats((prev) =>
+      prev ? { ...prev, productsCount: Math.max(0, prev.productsCount - 1) } : prev
+    );
+    invalidateApiCache('/api/products');
   };
 
   const handleOrderStatus = async (orderId: string, order_status: string) => {
@@ -473,14 +503,61 @@ export function AdminPage() {
               className="gz-input"
             />
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Характеристики (JSON)</label>
-              <textarea
-                rows={4}
-                value={specsJson}
-                onChange={(e) => setSpecsJson(e.target.value)}
-                className="gz-input font-mono text-xs"
-              />
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-zinc-300">
+                  Характеристики и гарантия
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSpecRows((prev) => [...prev, { key: '', value: '' }])}
+                  className="text-xs font-semibold text-cyan-400 hover:text-cyan-300"
+                >
+                  + Добавить строку
+                </button>
+              </div>
+              <div className="space-y-2">
+                {specRows.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Например: Гарантия"
+                      value={row.key}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSpecRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, key: val } : r))
+                        );
+                      }}
+                      className="gz-input py-2 text-xs flex-1"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Например: 12 месяцев"
+                      value={row.value}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSpecRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, value: val } : r))
+                        );
+                      }}
+                      className="gz-input py-2 text-xs flex-1"
+                    />
+                    {specRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpecRows((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-2 text-zinc-500 hover:text-rose-400"
+                        title="Удалить строку"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
 
             <label className="flex items-center gap-2 text-sm text-zinc-300">

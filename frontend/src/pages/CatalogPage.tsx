@@ -1,19 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { cachedApiFetch, getCachedSync } from '../lib/cache';
 import { Category, Product } from '../types';
 import { ProductCard } from '../components/ProductCard';
 
+interface ProductsResponse {
+  products: Product[];
+  total: number;
+  totalPages: number;
+}
+
 export function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [brands, setBrands] = useState<string[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
 
   const search = searchParams.get('search') || '';
   const category = searchParams.get('category') || '';
@@ -24,26 +23,7 @@ export function CatalogPage() {
   const discount = searchParams.get('discount') || '';
   const page = Number(searchParams.get('page') || 1);
 
-  const [localSearch, setLocalSearch] = useState(search);
-
-  useEffect(() => {
-    setLocalSearch(search);
-  }, [search]);
-
-  useEffect(() => {
-    Promise.all([
-      apiFetch<{ categories: Category[] }>('/api/categories'),
-      apiFetch<{ brands: string[] }>('/api/products/brands'),
-    ])
-      .then(([catRes, brandRes]) => {
-        setCategories(catRes.categories);
-        setBrands(brandRes.brands);
-      })
-      .catch(console.error);
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
+  const apiPath = useMemo(() => {
     const params = new URLSearchParams();
     if (search) params.set('search', search);
     if (category) params.set('category', category);
@@ -54,12 +34,75 @@ export function CatalogPage() {
     if (discount === 'true') params.set('discount', 'true');
     params.set('page', String(page));
     params.set('limit', '12');
+    return `/api/products?${params.toString()}`;
+  }, [search, category, brand, minPrice, maxPrice, sort, discount, page]);
 
-    apiFetch<{
-      products: Product[];
-      total: number;
-      totalPages: number;
-    }>(`/api/products?${params.toString()}`)
+  const initialCached = getCachedSync<ProductsResponse>(apiPath);
+
+  const [products, setProducts] = useState<Product[]>(initialCached?.products || []);
+  const [categories, setCategories] = useState<Category[]>(
+    () => getCachedSync<{ categories: Category[] }>('/api/categories')?.categories || []
+  );
+  const [brands, setBrands] = useState<string[]>(
+    () => getCachedSync<{ brands: string[] }>('/api/products/brands')?.brands || []
+  );
+  const [total, setTotal] = useState(initialCached?.total || 0);
+  const [totalPages, setTotalPages] = useState(Math.max(1, initialCached?.totalPages || 1));
+  const [loading, setLoading] = useState(!initialCached);
+
+  const [localSearch, setLocalSearch] = useState(search);
+  const [localMinPrice, setLocalMinPrice] = useState(minPrice);
+  const [localMaxPrice, setLocalMaxPrice] = useState(maxPrice);
+
+  useEffect(() => {
+    setLocalSearch(search);
+  }, [search]);
+
+  useEffect(() => {
+    setLocalMinPrice(minPrice);
+    setLocalMaxPrice(maxPrice);
+  }, [minPrice, maxPrice]);
+
+  useEffect(() => {
+    Promise.all([
+      cachedApiFetch<{ categories: Category[] }>('/api/categories', 120_000),
+      cachedApiFetch<{ brands: string[] }>('/api/products/brands', 120_000),
+    ])
+      .then(([catRes, brandRes]) => {
+        setCategories(catRes.categories);
+        setBrands(brandRes.brands);
+      })
+      .catch(console.error);
+  }, []);
+
+  // Debounce price inputs so typing doesn't spam API requests
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (localMinPrice !== minPrice || localMaxPrice !== maxPrice) {
+        const next = new URLSearchParams(searchParams);
+        if (localMinPrice) next.set('minPrice', localMinPrice);
+        else next.delete('minPrice');
+        if (localMaxPrice) next.set('maxPrice', localMaxPrice);
+        else next.delete('maxPrice');
+        next.set('page', '1');
+        setSearchParams(next);
+      }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [localMinPrice, localMaxPrice]);
+
+  useEffect(() => {
+    const cached = getCachedSync<ProductsResponse>(apiPath);
+    if (cached) {
+      setProducts(cached.products);
+      setTotal(cached.total);
+      setTotalPages(Math.max(1, cached.totalPages));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    cachedApiFetch<ProductsResponse>(apiPath, 45_000)
       .then((res) => {
         setProducts(res.products);
         setTotal(res.total);
@@ -67,7 +110,7 @@ export function CatalogPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [search, category, brand, minPrice, maxPrice, sort, discount, page]);
+  }, [apiPath]);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -195,16 +238,16 @@ export function CatalogPage() {
                 type="number"
                 min={0}
                 placeholder="От"
-                value={minPrice}
-                onChange={(e) => updateParam('minPrice', e.target.value)}
+                value={localMinPrice}
+                onChange={(e) => setLocalMinPrice(e.target.value)}
                 className="gz-input py-2 text-xs"
               />
               <input
                 type="number"
                 min={0}
                 placeholder="До"
-                value={maxPrice}
-                onChange={(e) => updateParam('maxPrice', e.target.value)}
+                value={localMaxPrice}
+                onChange={(e) => setLocalMaxPrice(e.target.value)}
                 className="gz-input py-2 text-xs"
               />
             </div>

@@ -1,23 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Flame, ShieldCheck, Sparkles, Truck, Zap } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { cachedApiFetch, getCachedSync } from '../lib/cache';
 import { Category, Product } from '../types';
 import { ProductCard } from '../components/ProductCard';
 
 export function HomePage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [featured, setFeatured] = useState<Product[]>([]);
-  const [discounts, setDiscounts] = useState<Product[]>([]);
-  const [newest, setNewest] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<Category[]>(
+    () => getCachedSync<{ categories: Category[] }>('/api/categories')?.categories || []
+  );
+  const [featured, setFeatured] = useState<Product[]>(
+    () => getCachedSync<{ products: Product[] }>('/api/products?featured=true&limit=4')?.products || []
+  );
+  const [discounts, setDiscounts] = useState<Product[]>(
+    () => getCachedSync<{ products: Product[] }>('/api/products?discount=true&limit=4')?.products || []
+  );
+  const [newest, setNewest] = useState<Product[]>(
+    () => getCachedSync<{ products: Product[] }>('/api/products?sort=newest&limit=4')?.products || []
+  );
+  const [loading, setLoading] = useState(
+    () => !getCachedSync<{ products: Product[] }>('/api/products?featured=true&limit=4')
+  );
 
   useEffect(() => {
     Promise.all([
-      apiFetch<{ categories: Category[] }>('/api/categories'),
-      apiFetch<{ products: Product[] }>('/api/products?featured=true&limit=4'),
-      apiFetch<{ products: Product[] }>('/api/products?discount=true&limit=4'),
-      apiFetch<{ products: Product[] }>('/api/products?sort=newest&limit=4'),
+      cachedApiFetch<{ categories: Category[] }>('/api/categories', 120_000),
+      cachedApiFetch<{ products: Product[] }>('/api/products?featured=true&limit=4', 60_000),
+      cachedApiFetch<{ products: Product[] }>('/api/products?discount=true&limit=4', 60_000),
+      cachedApiFetch<{ products: Product[] }>('/api/products?sort=newest&limit=4', 60_000),
     ])
       .then(([catRes, featRes, discRes, newRes]) => {
         setCategories(catRes.categories);

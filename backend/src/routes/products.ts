@@ -19,6 +19,7 @@ router.get('/brands', async (_req: Request, res: Response) => {
     }
 
     const brands = Array.from(new Set((data || []).map((item) => item.brand))).sort();
+    res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     res.json({ brands });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -111,6 +112,7 @@ router.get('/', async (req: Request, res: Response) => {
     }
 
     const total = count || 0;
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.json({
       products: data || [],
       total,
