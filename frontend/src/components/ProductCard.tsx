@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Check, Heart, ShoppingCart, Zap } from 'lucide-react';
 import { Product } from '../types';
 import { calcDiscountPercent, formatUZS } from '../lib/format';
+import { cachedApiFetch } from '../lib/cache';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
 
@@ -45,9 +46,14 @@ export function ProductCard({ product }: ProductCardProps) {
     toggleFavorite(product.id);
   };
 
+  const handlePrefetch = () => {
+    cachedApiFetch(`/api/products/${product.slug}`, 60_000).catch(() => {});
+  };
+
   return (
     <Link
       to={`/product/${product.slug}`}
+      onMouseEnter={handlePrefetch}
       className="gz-card gz-card-hover group flex flex-col overflow-hidden"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0b0b12]">

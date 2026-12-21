@@ -3,6 +3,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { getSupabaseAdmin } from '../config/supabase';
 import { AuthenticatedRequest, requireAdmin, requireAuth } from '../middleware/auth';
+import { clearBackendCache } from '../lib/memoryCache';
 
 const router = Router();
 const upload = multer({
@@ -114,6 +115,7 @@ router.post('/products', async (req: AuthenticatedRequest, res: Response) => {
       );
     }
 
+    clearBackendCache('products:');
     res.status(201).json({ product });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -156,6 +158,7 @@ router.put('/products/:id', async (req: AuthenticatedRequest, res: Response) => 
       }
     }
 
+    clearBackendCache('products:');
     res.json({ product });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -172,6 +175,8 @@ router.delete('/products/:id', async (req: AuthenticatedRequest, res: Response) 
       return;
     }
 
+    clearBackendCache('products:');
+    clearBackendCache('categories:');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -284,6 +289,7 @@ router.post('/categories', async (req: AuthenticatedRequest, res: Response) => {
       return;
     }
 
+    clearBackendCache('categories:');
     res.status(201).json({ category: data });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -300,6 +306,8 @@ router.delete('/categories/:id', async (req: AuthenticatedRequest, res: Response
       });
       return;
     }
+    clearBackendCache('products:');
+    clearBackendCache('categories:');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

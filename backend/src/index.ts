@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import morgan from 'morgan';
 import { env, validateEnv } from './config/env';
 import productsRouter from './routes/products';
@@ -14,6 +15,7 @@ validateEnv();
 
 const app = express();
 
+app.use(compression());
 app.use(helmet());
 const allowedOrigins = [
   env.frontendUrl ? env.frontendUrl.replace(/\/+$/, '') : '',

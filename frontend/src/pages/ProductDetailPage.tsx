@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { cachedApiFetch, getCachedSync, invalidateApiCache } from '../lib/cache';
 import { Product, ProductImage, Review } from '../types';
 import { calcDiscountPercent, formatUZS } from '../lib/format';
 import { useCart } from '../context/CartContext';
@@ -44,16 +45,37 @@ export function ProductDetailPage() {
 
   useEffect(() => {
     if (!slug) return;
-    setLoading(true);
-    setError('');
-    setQuantity(1);
-
-    apiFetch<{
+    const path = `/api/products/${slug}`;
+    const cached = getCachedSync<{
       product: Product;
       images: ProductImage[];
       reviews: Review[];
       related: Product[];
-    }>(`/api/products/${slug}`)
+    }>(path);
+
+    setError('');
+    setQuantity(1);
+
+    if (cached) {
+      setProduct(cached.product);
+      const urls = Array.from(
+        new Set([cached.product.image_url, ...cached.images.map((i) => i.image_url)])
+      );
+      setGallery(urls);
+      setActiveImage(urls[0] || cached.product.image_url);
+      setReviews(cached.reviews);
+      setRelated(cached.related);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    cachedApiFetch<{
+      product: Product;
+      images: ProductImage[];
+      reviews: Review[];
+      related: Product[];
+    }>(path, 60_000)
       .then((res) => {
         setProduct(res.product);
         const urls = Array.from(
@@ -94,6 +116,7 @@ export function ProductDetailPage() {
         body: JSON.stringify({ rating, comment }),
       });
       setReviews((prev) => [res.review, ...prev]);
+      invalidateApiCache(`/api/products/${slug}`);
       setComment('');
       setRating(5);
     } catch (err) {

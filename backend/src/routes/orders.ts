@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getSupabaseAdmin } from '../config/supabase';
 import { AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth';
 import { sendOrderNotification } from '../services/telegram';
+import { clearBackendCache } from '../lib/memoryCache';
 
 const router = Router();
 
@@ -119,6 +120,7 @@ router.post('/', optionalAuth, async (req: AuthenticatedRequest, res: Response) 
         supabase.from('products').update({ stock: vi.new_stock }).eq('id', vi.product_id)
       )
     );
+    clearBackendCache('products:');
 
     // Send Telegram notification asynchronously (non-blocking for response)
     sendOrderNotification(order, validatedItems).catch((err) => {

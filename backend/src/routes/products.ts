@@ -2,11 +2,19 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { getSupabaseAdmin } from '../config/supabase';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
+import { clearBackendCache, getBackendCache, setBackendCache } from '../lib/memoryCache';
 
 const router = Router();
 
 router.get('/brands', async (_req: Request, res: Response) => {
   try {
+    const cached = getBackendCache<{ brands: string[] }>('products:brands');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      res.json(cached);
+      return;
+    }
+
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('products')
@@ -19,8 +27,10 @@ router.get('/brands', async (_req: Request, res: Response) => {
     }
 
     const brands = Array.from(new Set((data || []).map((item) => item.brand))).sort();
+    const payload = { brands };
+    setBackendCache('products:brands', payload, 120_000);
     res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
-    res.json({ brands });
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
@@ -28,6 +38,14 @@ router.get('/brands', async (_req: Request, res: Response) => {
 
 router.get('/', async (req: Request, res: Response) => {
   try {
+    const cacheKey = `products:list:${req.originalUrl}`;
+    const cached = getBackendCache<Record<string, unknown>>(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.json(cached);
+      return;
+    }
+
     const supabase = getSupabaseAdmin();
 
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
@@ -112,14 +130,16 @@ router.get('/', async (req: Request, res: Response) => {
     }
 
     const total = count || 0;
-    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
-    res.json({
+    const payload = {
       products: data || [],
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-    });
+    };
+    setBackendCache(cacheKey, payload, 60_000);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
@@ -127,8 +147,16 @@ router.get('/', async (req: Request, res: Response) => {
 
 router.get('/:slug', async (req: Request, res: Response) => {
   try {
-    const supabase = getSupabaseAdmin();
     const { slug } = req.params;
+    const cacheKey = `products:detail:${slug}`;
+    const cached = getBackendCache<Record<string, unknown>>(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.json(cached);
+      return;
+    }
+
+    const supabase = getSupabaseAdmin();
 
     const { data: product, error } = await supabase
       .from('products')
@@ -167,12 +195,15 @@ router.get('/:slug', async (req: Request, res: Response) => {
         .limit(4),
     ]);
 
-    res.json({
+    const payload = {
       product,
       images: images || [],
       reviews: reviews || [],
       related: related || [],
-    });
+    };
+    setBackendCache(cacheKey, payload, 60_000);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
@@ -224,6 +255,7 @@ router.post('/:id/reviews', requireAuth, async (req: AuthenticatedRequest, res: 
       return;
     }
 
+    clearBackendCache('products:detail:');
     res.status(201).json({ review });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
