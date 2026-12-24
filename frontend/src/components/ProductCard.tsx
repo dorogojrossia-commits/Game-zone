@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Heart, ShoppingCart, Zap } from 'lucide-react';
+import { Check, GitCompareArrows, Heart, ShoppingCart, Zap } from 'lucide-react';
 import { Product } from '../types';
 import { calcDiscountPercent, formatUZS } from '../lib/format';
 import { cachedApiFetch } from '../lib/cache';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useCompare } from '../context/CompareContext';
 
 interface ProductCardProps {
   product: Product;
@@ -14,10 +15,12 @@ interface ProductCardProps {
 export function ProductCard({ product }: ProductCardProps) {
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { isCompared, toggleCompare } = useCompare();
   const [added, setAdded] = useState(false);
   const navigate = useNavigate();
 
   const fav = isFavorite(product.id);
+  const compared = isCompared(product.id);
   const discount = calcDiscountPercent(product.price, product.old_price);
   const inStock = product.stock > 0;
 
@@ -44,6 +47,12 @@ export function ProductCard({ product }: ProductCardProps) {
     e.preventDefault();
     e.stopPropagation();
     toggleFavorite(product.id);
+  };
+
+  const handleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCompare(product);
   };
 
   const handlePrefetch = () => {
@@ -82,18 +91,33 @@ export function ProductCard({ product }: ProductCardProps) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleFav}
-          aria-label="В избранное"
-          className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-all ${
-            fav
-              ? 'border-rose-500/50 bg-rose-500/20 text-rose-400'
-              : 'border-white/15 bg-black/50 text-zinc-300 hover:text-white hover:border-white/30'
-          }`}
-        >
-          <Heart className={`h-4 w-4 ${fav ? 'fill-rose-400' : ''}`} />
-        </button>
+        <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={handleFav}
+            aria-label="В избранное"
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-all ${
+              fav
+                ? 'border-rose-500/50 bg-rose-500/20 text-rose-400'
+                : 'border-white/15 bg-black/50 text-zinc-300 hover:text-white hover:border-white/30'
+            }`}
+          >
+            <Heart className={`h-4 w-4 ${fav ? 'fill-rose-400' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={handleCompare}
+            aria-label="Сравнить товар"
+            title="Сравнить"
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-all ${
+              compared
+                ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-300'
+                : 'border-white/15 bg-black/50 text-zinc-300 hover:text-white hover:border-white/30'
+            }`}
+          >
+            <GitCompareArrows className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col p-4">

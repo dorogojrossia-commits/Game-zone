@@ -36,6 +36,36 @@ router.get('/brands', async (_req: Request, res: Response) => {
   }
 });
 
+router.get('/reviews/recent', async (_req: Request, res: Response) => {
+  try {
+    const cached = getBackendCache<{ reviews: unknown[] }>('products:reviews:recent');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.json(cached);
+      return;
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('reviews')
+      .select('id, product_id, author_name, rating, comment, created_at, products(name, slug)')
+      .order('created_at', { ascending: false })
+      .limit(6);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const payload = { reviews: data || [] };
+    setBackendCache('products:reviews:recent', payload, 60_000);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 router.get('/', async (req: Request, res: Response) => {
   try {
     const cacheKey = `products:list:${req.originalUrl}`;
@@ -55,6 +85,7 @@ router.get('/', async (req: Request, res: Response) => {
     const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : undefined;
     const featured = req.query.featured === 'true';
     const discount = req.query.discount === 'true';
+    const inStock = req.query.inStock === 'true';
     const sort = typeof req.query.sort === 'string' ? req.query.sort : 'popular';
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(48, Math.max(1, Number(req.query.limit || 12)));
@@ -101,6 +132,9 @@ router.get('/', async (req: Request, res: Response) => {
     }
     if (discount) {
       query = query.not('old_price', 'is', null);
+    }
+    if (inStock) {
+      query = query.gt('stock', 0);
     }
 
     switch (sort) {

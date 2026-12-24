@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
 import {
   Gamepad2,
   Heart,
   Menu,
-  Search,
   Send,
   ShieldCheck,
   ShoppingCart,
@@ -14,21 +13,13 @@ import {
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
+import { SmartSearch } from './SmartSearch';
 
 export function Navbar() {
   const { totalCount } = useCart();
   const { favoriteIds } = useFavorites();
   const { user, isAdmin } = useAuth();
-  const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navigate = useNavigate();
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchTerm.trim();
-    navigate(q ? `/catalog?search=${encodeURIComponent(q)}` : '/catalog');
-    setMobileOpen(false);
-  };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `text-sm font-medium transition-colors ${
@@ -52,7 +43,7 @@ export function Navbar() {
           </div>
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-6">
+        <nav className="hidden lg:flex items-center gap-5">
           <NavLink to="/" className={navLinkClass}>
             Главная
           </NavLink>
@@ -61,6 +52,12 @@ export function Navbar() {
           </NavLink>
           <NavLink to="/categories" className={navLinkClass}>
             Категории
+          </NavLink>
+          <NavLink to="/pc-builder" className={navLinkClass}>
+            Сборка ПК
+          </NavLink>
+          <NavLink to="/track-order" className={navLinkClass}>
+            Заказы
           </NavLink>
           <NavLink to="/contacts" className={navLinkClass}>
             Контакты
@@ -76,16 +73,7 @@ export function Navbar() {
           )}
         </nav>
 
-        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-sm relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Поиск мышек, клавиатур, мониторов..."
-            className="w-full rounded-xl bg-white/[0.05] border border-white/10 py-2 pl-10 pr-4 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-violet-500 focus:bg-white/[0.08] transition-all"
-          />
-        </form>
+        <SmartSearch className="hidden md:block flex-1 max-w-xs" />
 
         <div className="flex items-center gap-2">
           <a
@@ -146,16 +134,7 @@ export function Navbar() {
 
       {mobileOpen && (
         <div className="lg:hidden border-t border-white/10 bg-[#0b0b12] px-4 py-4 space-y-4">
-          <form onSubmit={handleSearch} className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Поиск товаров..."
-              className="gz-input !pl-10"
-            />
-          </form>
+          <SmartSearch onNavigate={() => setMobileOpen(false)} />
           <div className="flex flex-col gap-2">
             <Link to="/" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
               Главная
@@ -165,6 +144,15 @@ export function Navbar() {
             </Link>
             <Link to="/categories" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
               Категории
+            </Link>
+            <Link to="/pc-builder" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
+              Сборка ПК (PC Builder)
+            </Link>
+            <Link to="/compare" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
+              Сравнение товаров
+            </Link>
+            <Link to="/track-order" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
+              Отследить заказ
             </Link>
             <Link to="/favorites" onClick={() => setMobileOpen(false)} className="px-3 py-2 rounded-lg hover:bg-white/5 text-sm">
               Избранное ({favoriteIds.length})

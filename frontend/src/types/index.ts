@@ -52,6 +52,26 @@ export interface Profile {
   phone: string | null;
   email: string | null;
   role: 'customer' | 'admin';
+  bonus_points?: number;
+  created_at: string;
+}
+
+export interface DeliveryAddress {
+  id: string;
+  user_id: string;
+  label: string;
+  address: string;
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  discount_percent: number;
+  min_order_amount: number;
+  is_active: boolean;
+  usage_count: number;
   created_at: string;
 }
 
@@ -81,6 +101,9 @@ export interface Order {
   delivery_address: string;
   comment: string | null;
   total_amount: number;
+  promo_code?: string | null;
+  discount_amount?: number;
+  delivery_fee?: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   order_status: OrderStatus;

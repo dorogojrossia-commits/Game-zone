@@ -2,21 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Check,
+  GitCompareArrows,
   Heart,
+  Maximize2,
   Minus,
   Plus,
   ShieldCheck,
   ShoppingCart,
   Star,
   Truck,
+  X,
   Zap,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { cachedApiFetch, getCachedSync, invalidateApiCache } from '../lib/cache';
+import { addRecentlyViewed } from '../lib/recentlyViewed';
 import { Product, ProductImage, Review } from '../types';
 import { calcDiscountPercent, formatUZS } from '../lib/format';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useCompare } from '../context/CompareContext';
 import { useAuth } from '../context/AuthContext';
 import { ProductCard } from '../components/ProductCard';
 
@@ -25,7 +30,9 @@ export function ProductDetailPage() {
   const navigate = useNavigate();
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { isCompared, toggleCompare } = useCompare();
   const { user } = useAuth();
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   const [product, setProduct] = useState<Product | null>(null);
   const [gallery, setGallery] = useState<string[]>([]);
@@ -78,6 +85,7 @@ export function ProductDetailPage() {
     }>(path, 60_000)
       .then((res) => {
         setProduct(res.product);
+        addRecentlyViewed(res.product);
         const urls = Array.from(
           new Set([res.product.image_url, ...res.images.map((i) => i.image_url)])
         );
@@ -173,12 +181,18 @@ export function ProductDetailPage() {
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
         {/* Gallery */}
         <div className="space-y-4">
-          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d16]">
+          <div
+            onClick={() => setZoomOpen(true)}
+            className="group relative cursor-zoom-in overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d16]"
+          >
             <img
               src={activeImage}
               alt={product.name}
-              className="aspect-[4/3] w-full object-cover"
+              className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
+            <span className="absolute right-4 bottom-4 flex items-center gap-1.5 rounded-xl bg-black/60 border border-white/15 px-3 py-1.5 text-xs text-zinc-200 backdrop-blur-md">
+              <Maximize2 className="h-3.5 w-3.5" /> Увеличить
+            </span>
             {discount && (
               <span className="absolute left-4 top-4 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 px-3 py-1.5 text-xs font-bold text-white shadow">
                 Скидка -{discount}%
@@ -290,6 +304,20 @@ export function ProductDetailPage() {
                 aria-label="Добавить в избранное"
               >
                 <Heart className={`h-5 w-5 ${fav ? 'fill-rose-400' : ''}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleCompare(product)}
+                className={`flex h-12 w-12 items-center justify-center rounded-xl border transition-all ${
+                  isCompared(product.id)
+                    ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
+                    : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white'
+                }`}
+                aria-label="Сравнить товар"
+                title="Сравнить"
+              >
+                <GitCompareArrows className="h-5 w-5" />
               </button>
             </div>
 
@@ -437,6 +465,29 @@ export function ProductDetailPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Lightbox Zoom Modal */}
+      {zoomOpen && (
+        <div
+          onClick={() => setZoomOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => setZoomOpen(false)}
+            aria-label="Закрыть увеличение"
+            className="absolute right-5 top-5 rounded-xl bg-white/10 p-2.5 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={activeImage}
+            alt={product.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
       )}
     </div>
   );

@@ -1,9 +1,31 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Flame, ShieldCheck, Sparkles, Truck, Zap } from 'lucide-react';
+import {
+  ArrowRight,
+  Award,
+  Clock,
+  Cpu,
+  Flame,
+  Headphones,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Truck,
+  Zap,
+} from 'lucide-react';
 import { cachedApiFetch, getCachedSync } from '../lib/cache';
+import { getRecentlyViewed } from '../lib/recentlyViewed';
 import { Category, Product } from '../types';
 import { ProductCard } from '../components/ProductCard';
+
+interface HomeReview {
+  id: string;
+  author_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+  products?: { name: string; slug: string } | null;
+}
 
 export function HomePage() {
   const [categories, setCategories] = useState<Category[]>(
@@ -18,6 +40,13 @@ export function HomePage() {
   const [newest, setNewest] = useState<Product[]>(
     () => getCachedSync<{ products: Product[] }>('/api/products?sort=newest&limit=4')?.products || []
   );
+  const [brands, setBrands] = useState<string[]>(
+    () => getCachedSync<{ brands: string[] }>('/api/products/brands')?.brands || []
+  );
+  const [reviews, setReviews] = useState<HomeReview[]>(
+    () => getCachedSync<{ reviews: HomeReview[] }>('/api/products/reviews/recent')?.reviews || []
+  );
+  const [recentlyViewed] = useState<Product[]>(() => getRecentlyViewed().slice(0, 4));
   const [loading, setLoading] = useState(
     () => !getCachedSync<{ products: Product[] }>('/api/products?featured=true&limit=4')
   );
@@ -28,12 +57,16 @@ export function HomePage() {
       cachedApiFetch<{ products: Product[] }>('/api/products?featured=true&limit=4', 60_000),
       cachedApiFetch<{ products: Product[] }>('/api/products?discount=true&limit=4', 60_000),
       cachedApiFetch<{ products: Product[] }>('/api/products?sort=newest&limit=4', 60_000),
+      cachedApiFetch<{ brands: string[] }>('/api/products/brands', 120_000),
+      cachedApiFetch<{ reviews: HomeReview[] }>('/api/products/reviews/recent', 60_000),
     ])
-      .then(([catRes, featRes, discRes, newRes]) => {
+      .then(([catRes, featRes, discRes, newRes, brandRes, revRes]) => {
         setCategories(catRes.categories);
         setFeatured(featRes.products);
         setDiscounts(discRes.products);
         setNewest(newRes.products);
+        setBrands(brandRes.brands);
+        setReviews(revRes.reviews);
       })
       .catch((err) => console.error('Ошибка загрузки главной страницы:', err))
       .finally(() => setLoading(false));
@@ -216,6 +249,129 @@ export function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Popular Brands */}
+      {brands.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-white">Популярные бренды</h2>
+              <p className="text-sm text-zinc-400">Оригинальная продукция от мировых производителей</p>
+            </div>
+            <Link to="/catalog" className="text-sm font-medium text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+              Все бренды <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {brands.slice(0, 12).map((b) => (
+              <Link
+                key={b}
+                to={`/catalog?brand=${encodeURIComponent(b)}`}
+                className="gz-card gz-card-hover px-4 py-3.5 text-center text-sm font-bold text-zinc-200 hover:text-cyan-400"
+              >
+                {b}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recently Viewed */}
+      {recentlyViewed.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-6 flex items-center gap-2.5">
+            <Clock className="h-5 w-5 text-cyan-400" />
+            <div>
+              <h2 className="text-2xl font-bold text-white">Недавно просмотренные</h2>
+              <p className="text-sm text-zinc-400">Товары, которые вы открывали ранее</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {recentlyViewed.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Store Advantages & PC Builder CTA */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="gz-card p-5 space-y-2">
+            <Truck className="h-6 w-6 text-cyan-400" />
+            <h3 className="font-bold text-white">Быстрая доставка</h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              По Ташкенту в день заказа. Бесплатная доставка при заказе от 2 000 000 UZS.
+            </p>
+          </div>
+          <div className="gz-card p-5 space-y-2">
+            <ShieldCheck className="h-6 w-6 text-violet-400" />
+            <h3 className="font-bold text-white">Официальная гарантия</h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Только оригинальные девайсы с проверкой серийного номера и гарантией до 24 мес.
+            </p>
+          </div>
+          <div className="gz-card p-5 space-y-2">
+            <Award className="h-6 w-6 text-amber-400" />
+            <h3 className="font-bold text-white">Бонусная программа</h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Начисляем бонусные баллы за каждый оформленный заказ в личном кабинете.
+            </p>
+          </div>
+          <Link to="/pc-builder" className="gz-card gz-card-hover p-5 space-y-2 border-violet-500/30 bg-violet-500/[0.06]">
+            <Cpu className="h-6 w-6 text-cyan-400" />
+            <h3 className="font-bold text-white flex items-center gap-1.5">
+              Конструктор ПК <ArrowRight className="h-4 w-4 text-cyan-400" />
+            </h3>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Соберите игровой компьютер с автоматической проверкой совместимости деталей.
+            </p>
+          </Link>
+        </div>
+      </section>
+
+      {/* Customer Reviews */}
+      {reviews.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-6 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Headphones className="h-5 w-5 text-violet-400" />
+              <div>
+                <h2 className="text-2xl font-bold text-white">Отзывы покупателей</h2>
+                <p className="text-sm text-zinc-400">Реальные оценки клиентов GameZone</p>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {reviews.slice(0, 3).map((rev) => (
+              <div key={rev.id} className="gz-card p-5 flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-white text-sm">{rev.author_name}</span>
+                    <div className="flex items-center gap-0.5 text-amber-400">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`h-3.5 w-3.5 ${idx < rev.rating ? 'fill-amber-400' : 'text-zinc-700'}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-sm text-zinc-300 line-clamp-3">{rev.comment}</p>
+                </div>
+                {rev.products && (
+                  <Link
+                    to={`/product/${rev.products.slug}`}
+                    className="text-xs font-medium text-cyan-400 hover:text-cyan-300 truncate"
+                  >
+                    Товар: {rev.products.name} →
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

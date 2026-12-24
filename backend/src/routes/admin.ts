@@ -21,18 +21,44 @@ router.get('/stats', async (_req: AuthenticatedRequest, res: Response) => {
       { count: ordersCount },
       { count: usersCount },
       { data: ordersData },
+      { data: popularProducts },
     ] = await Promise.all([
       supabase.from('products').select('id', { count: 'exact', head: true }),
       supabase.from('orders').select('id', { count: 'exact', head: true }),
       supabase.from('profiles').select('id', { count: 'exact', head: true }),
-      supabase.from('orders').select('total_amount, order_status'),
+      supabase
+        .from('orders')
+        .select('id, customer_name, total_amount, order_status, created_at')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('products')
+        .select('id, name, slug, price, stock, image_url')
+        .eq('is_featured', true)
+        .limit(5),
     ]);
 
-    const revenue = (ordersData || [])
+    const allOrders = ordersData || [];
+    const revenue = allOrders
       .filter((o) => o.order_status !== 'cancelled')
       .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
 
-    const pendingOrders = (ordersData || []).filter((o) => o.order_status === 'new').length;
+    const pendingOrders = allOrders.filter((o) => o.order_status === 'new').length;
+
+    // Build 7-day sales chart data
+    const salesByDay: Array<{ date: string; total: number; count: number }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const isoDay = d.toISOString().slice(0, 10);
+      const dayOrders = allOrders.filter(
+        (o) => o.order_status !== 'cancelled' && (o.created_at || '').slice(0, 10) === isoDay
+      );
+      salesByDay.push({
+        date: d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }),
+        total: dayOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0),
+        count: dayOrders.length,
+      });
+    }
 
     res.json({
       stats: {
@@ -41,6 +67,9 @@ router.get('/stats', async (_req: AuthenticatedRequest, res: Response) => {
         usersCount: usersCount || 0,
         revenue,
         pendingOrders,
+        salesByDay,
+        recentOrders: allOrders.slice(0, 5),
+        popularProducts: popularProducts || [],
       },
     });
   } catch (err) {
@@ -308,6 +337,158 @@ router.delete('/categories/:id', async (req: AuthenticatedRequest, res: Response
     }
     clearBackendCache('products:');
     clearBackendCache('categories:');
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Users & Roles (with safe self-demotion guard)
+router.get('/users', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    res.json({ users: data || [] });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.patch('/users/:id/role', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const schema = z.object({ role: z.enum(['customer', 'admin']) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Некорректная роль' });
+      return;
+    }
+
+    if (req.params.id === req.user!.id && parsed.data.role !== 'admin') {
+      res.status(400).json({ error: 'Нельзя снять права администратора с самого себя' });
+      return;
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ role: parsed.data.role })
+      .eq('id', req.params.id)
+      .select()
+      .single();
+
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+
+    res.json({ user: data });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Promo Codes
+router.get('/promos', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('promo_codes')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      res.json({ promos: [] });
+      return;
+    }
+    res.json({ promos: data || [] });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.post('/promos', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const schema = z.object({
+      code: z.string().trim().min(2).max(40),
+      discount_percent: z.number().int().min(1).max(90),
+      min_order_amount: z.number().int().min(0).default(0),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Некорректные данные промокода' });
+      return;
+    }
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('promo_codes')
+      .insert({
+        code: parsed.data.code.toUpperCase(),
+        discount_percent: parsed.data.discount_percent,
+        min_order_amount: parsed.data.min_order_amount,
+        is_active: true,
+      })
+      .select()
+      .single();
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    res.status(201).json({ promo: data });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.delete('/promos/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from('promo_codes').delete().eq('id', req.params.id);
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Reviews moderation
+router.get('/reviews', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('reviews')
+      .select('*, products(name, slug)')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ reviews: data || [] });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.delete('/reviews/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from('reviews').delete().eq('id', req.params.id);
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    clearBackendCache('products:');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

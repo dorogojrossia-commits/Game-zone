@@ -21,6 +21,7 @@ export function CatalogPage() {
   const maxPrice = searchParams.get('maxPrice') || '';
   const sort = searchParams.get('sort') || 'popular';
   const discount = searchParams.get('discount') || '';
+  const inStock = searchParams.get('inStock') || '';
   const page = Number(searchParams.get('page') || 1);
 
   const apiPath = useMemo(() => {
@@ -32,10 +33,11 @@ export function CatalogPage() {
     if (maxPrice) params.set('maxPrice', maxPrice);
     if (sort) params.set('sort', sort);
     if (discount === 'true') params.set('discount', 'true');
+    if (inStock === 'true') params.set('inStock', 'true');
     params.set('page', String(page));
     params.set('limit', '12');
     return `/api/products?${params.toString()}`;
-  }, [search, category, brand, minPrice, maxPrice, sort, discount, page]);
+  }, [search, category, brand, minPrice, maxPrice, sort, discount, inStock, page]);
 
   const initialCached = getCachedSync<ProductsResponse>(apiPath);
 
@@ -160,7 +162,7 @@ export function CatalogPage() {
               <SlidersHorizontal className="h-4 w-4 text-violet-400" />
               Фильтры
             </h2>
-            {(search || category || brand || minPrice || maxPrice || discount) && (
+            {(search || category || brand || minPrice || maxPrice || discount || inStock) && (
               <button
                 type="button"
                 onClick={clearFilters}
@@ -253,16 +255,27 @@ export function CatalogPage() {
             </div>
           </div>
 
-          {/* Discount checkbox */}
-          <label className="flex items-center gap-2.5 cursor-pointer text-sm text-zinc-300">
-            <input
-              type="checkbox"
-              checked={discount === 'true'}
-              onChange={(e) => updateParam('discount', e.target.checked ? 'true' : '')}
-              className="h-4 w-4 rounded border-white/20 bg-zinc-900 text-violet-600 focus:ring-violet-500"
-            />
-            Только со скидкой
-          </label>
+          {/* Discount & In-stock checkboxes */}
+          <div className="space-y-2.5">
+            <label className="flex items-center gap-2.5 cursor-pointer text-sm text-zinc-300">
+              <input
+                type="checkbox"
+                checked={discount === 'true'}
+                onChange={(e) => updateParam('discount', e.target.checked ? 'true' : '')}
+                className="h-4 w-4 rounded border-white/20 bg-zinc-900 text-violet-600 focus:ring-violet-500"
+              />
+              Только со скидкой
+            </label>
+            <label className="flex items-center gap-2.5 cursor-pointer text-sm text-zinc-300">
+              <input
+                type="checkbox"
+                checked={inStock === 'true'}
+                onChange={(e) => updateParam('inStock', e.target.checked ? 'true' : '')}
+                className="h-4 w-4 rounded border-white/20 bg-zinc-900 text-violet-600 focus:ring-violet-500"
+              />
+              Только в наличии
+            </label>
+          </div>
         </aside>
 
         {/* Product Grid */}

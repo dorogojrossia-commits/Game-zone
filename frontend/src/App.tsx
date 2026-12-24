@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
+import { CompareProvider } from './context/CompareContext';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
 import { cachedApiFetch } from './lib/cache';
@@ -34,6 +35,15 @@ const ContactsPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
+const ComparePage = lazy(() =>
+  import('./pages/ComparePage').then((m) => ({ default: m.ComparePage }))
+);
+const PcBuilderPage = lazy(() =>
+  import('./pages/PcBuilderPage').then((m) => ({ default: m.PcBuilderPage }))
+);
+const OrderTrackingPage = lazy(() =>
+  import('./pages/OrderTrackingPage').then((m) => ({ default: m.OrderTrackingPage }))
+);
 
 function PageLoader() {
   return (
@@ -45,7 +55,6 @@ function PageLoader() {
 
 export function App() {
   useEffect(() => {
-    // Warm up catalog page 1 in the background so switching to Catalog is instant
     const timer = setTimeout(() => {
       cachedApiFetch('/api/products?sort=popular&page=1&limit=12', 60_000).catch(() => {});
       cachedApiFetch('/api/products/brands', 120_000).catch(() => {});
@@ -58,22 +67,27 @@ export function App() {
       <AuthProvider>
         <CartProvider>
           <FavoritesProvider>
-            <Layout>
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/catalog" element={<CatalogPage />} />
-                  <Route path="/categories" element={<CategoriesPage />} />
-                  <Route path="/product/:slug" element={<ProductDetailPage />} />
-                  <Route path="/cart" element={<CartPage />} />
-                  <Route path="/checkout" element={<CheckoutPage />} />
-                  <Route path="/account" element={<AccountPage />} />
-                  <Route path="/favorites" element={<FavoritesPage />} />
-                  <Route path="/contacts" element={<ContactsPage />} />
-                  <Route path="/admin" element={<AdminPage />} />
-                </Routes>
-              </Suspense>
-            </Layout>
+            <CompareProvider>
+              <Layout>
+                <Suspense fallback={<PageLoader />}>
+                  <Routes>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/catalog" element={<CatalogPage />} />
+                    <Route path="/categories" element={<CategoriesPage />} />
+                    <Route path="/product/:slug" element={<ProductDetailPage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/checkout" element={<CheckoutPage />} />
+                    <Route path="/account" element={<AccountPage />} />
+                    <Route path="/favorites" element={<FavoritesPage />} />
+                    <Route path="/contacts" element={<ContactsPage />} />
+                    <Route path="/admin" element={<AdminPage />} />
+                    <Route path="/compare" element={<ComparePage />} />
+                    <Route path="/pc-builder" element={<PcBuilderPage />} />
+                    <Route path="/track-order" element={<OrderTrackingPage />} />
+                  </Routes>
+                </Suspense>
+              </Layout>
+            </CompareProvider>
           </FavoritesProvider>
         </CartProvider>
       </AuthProvider>

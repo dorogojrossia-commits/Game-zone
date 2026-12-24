@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart } from 'lucide-react';
+import { Heart, ShoppingCart } from 'lucide-react';
 import { useFavorites } from '../context/FavoritesContext';
+import { useCart } from '../context/CartContext';
 import { supabase } from '../lib/supabase';
 import { Product } from '../types';
 import { ProductCard } from '../components/ProductCard';
 
 export function FavoritesPage() {
   const { favoriteIds } = useFavorites();
+  const { addToCart } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [addedAll, setAddedAll] = useState(false);
 
   useEffect(() => {
     if (favoriteIds.length === 0) {
@@ -33,16 +36,32 @@ export function FavoritesPage() {
     })();
   }, [favoriteIds]);
 
+  const handleAddAllToCart = () => {
+    products.forEach((p) => {
+      if (p.stock > 0) addToCart(p, 1);
+    });
+    setAddedAll(true);
+    setTimeout(() => setAddedAll(false), 2000);
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <div className="mb-8 flex items-center gap-3">
-        <Heart className="h-7 w-7 text-rose-400" />
-        <div>
-          <h1 className="text-3xl font-extrabold text-white">Избранные товары</h1>
-          <p className="text-sm text-zinc-400">
-            Сохранённые девайсы ({products.length})
-          </p>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Heart className="h-7 w-7 text-rose-400" />
+          <div>
+            <h1 className="text-3xl font-extrabold text-white">Избранные товары</h1>
+            <p className="text-sm text-zinc-400">
+              Сохранённые девайсы ({products.length})
+            </p>
+          </div>
         </div>
+        {products.length > 0 && (
+          <button type="button" onClick={handleAddAllToCart} className="gz-btn-primary">
+            <ShoppingCart className="h-4 w-4" />
+            {addedAll ? 'Добавлено в корзину!' : 'Добавить всё в корзину'}
+          </button>
+        )}
       </div>
 
       {loading ? (

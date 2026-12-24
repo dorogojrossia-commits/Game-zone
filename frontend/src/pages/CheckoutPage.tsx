@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, CreditCard, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, CreditCard, ShieldCheck, Tag, Truck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { supabase } from '../lib/supabase';
 import { PAYMENT_METHOD_LABELS, formatUZS } from '../lib/format';
-import { Order, OrderItem, PaymentMethod } from '../types';
+import { DeliveryAddress, Order, OrderItem, PaymentMethod } from '../types';
+
+const FREE_DELIVERY_THRESHOLD = 2_000_000;
+const STANDARD_DELIVERY_FEE = 35_000;
 
 const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; title: string; desc: string; isOnlineDemo?: boolean }> = [
   { id: 'cash', title: 'Наличные при получении', desc: 'Оплата курьеру после проверки товара' },
@@ -30,13 +34,32 @@ const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; title: string; desc: string; i
 
 export function CheckoutPage() {
   const { items, totalAmount, clearCart } = useCart();
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<DeliveryAddress[]>([]);
   const [comment, setComment] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+
+  // Promo code state
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discount_percent: number;
+    discount_amount: number;
+  } | null>(null);
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState('');
+
+  // Idempotency key prevents duplicate order creation on double submit
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -49,9 +72,56 @@ export function CheckoutPage() {
     }
   }, [profile]);
 
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from('delivery_addresses')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('is_default', { ascending: false })
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const list = data as DeliveryAddress[];
+          setSavedAddresses(list);
+          if (!deliveryAddress) {
+            const def = list.find((a) => a.is_default) || list[0];
+            if (def) setDeliveryAddress(def.address);
+          }
+        }
+      });
+  }, [user]);
+
+  const discountAmount = appliedPromo
+    ? Math.round((totalAmount * appliedPromo.discount_percent) / 100)
+    : 0;
+  const subtotalAfterDiscount = Math.max(0, totalAmount - discountAmount);
+  const deliveryFee = subtotalAfterDiscount >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
+  const finalTotal = subtotalAfterDiscount + deliveryFee;
+
+  const handleApplyPromo = async () => {
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoLoading(true);
+    setPromoError('');
+    try {
+      const res = await apiFetch<{
+        promo: { code: string; discount_percent: number; discount_amount: number };
+      }>('/api/orders/validate-promo', {
+        method: 'POST',
+        body: JSON.stringify({ code, subtotal: totalAmount }),
+      });
+      setAppliedPromo(res.promo);
+    } catch (err) {
+      setAppliedPromo(null);
+      setPromoError((err as Error).message);
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return;
+    if (items.length === 0 || submitting) return;
 
     setSubmitting(true);
     setError('');
@@ -65,6 +135,8 @@ export function CheckoutPage() {
           delivery_address: deliveryAddress,
           comment: comment || null,
           payment_method: paymentMethod,
+          promo_code: appliedPromo?.code || null,
+          idempotency_key: idempotencyKey,
           items: items.map((i) => ({
             product_id: i.product.id,
             quantity: i.quantity,
@@ -141,6 +213,20 @@ export function CheckoutPage() {
                   </span>
                 </div>
               ))}
+              {Number(createdOrder.discount_amount || 0) > 0 && (
+                <div className="flex justify-between text-xs text-emerald-400">
+                  <span>Скидка ({createdOrder.promo_code}):</span>
+                  <span>-{formatUZS(Number(createdOrder.discount_amount))}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-zinc-400">
+                <span>Доставка:</span>
+                <span>
+                  {Number(createdOrder.delivery_fee || 0) === 0
+                    ? 'Бесплатно'
+                    : formatUZS(Number(createdOrder.delivery_fee))}
+                </span>
+              </div>
               <div className="border-t border-white/10 pt-2.5 flex justify-between items-baseline">
                 <span className="text-sm text-zinc-400">Итого к оплате:</span>
                 <span className="text-lg font-extrabold text-white">
@@ -158,6 +244,9 @@ export function CheckoutPage() {
           <div className="flex flex-wrap justify-center gap-3 pt-1">
             <Link to="/catalog" className="gz-btn-primary">
               Продолжить покупки
+            </Link>
+            <Link to="/track-order" className="gz-btn-secondary">
+              Отследить заказ
             </Link>
             <Link to="/account" className="gz-btn-secondary">
               Мои заказы
@@ -218,6 +307,30 @@ export function CheckoutPage() {
                 />
               </div>
             </div>
+
+            {savedAddresses.length > 0 && (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                  Сохранённые адреса
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {savedAddresses.map((addr) => (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => setDeliveryAddress(addr.address)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
+                        deliveryAddress === addr.address
+                          ? 'border-violet-500 bg-violet-500/15 text-violet-200'
+                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25'
+                      }`}
+                    >
+                      {addr.label}: {addr.address}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-400">
@@ -296,7 +409,7 @@ export function CheckoutPage() {
             </Link>
           </div>
 
-          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+          <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
             {items.map(({ product, quantity }) => (
               <div key={product.id} className="flex items-center gap-3 text-sm">
                 <img
@@ -317,9 +430,63 @@ export function CheckoutPage() {
             ))}
           </div>
 
-          <div className="border-t border-white/10 pt-4 flex items-baseline justify-between">
+          {/* Promo Code */}
+          <div className="border-t border-white/10 pt-4 space-y-2">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+              <Tag className="h-3.5 w-3.5 text-violet-400" />
+              Промокод
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value)}
+                placeholder="Например: GAMEZONE10"
+                className="gz-input py-2 text-xs flex-1 uppercase"
+              />
+              <button
+                type="button"
+                disabled={promoLoading || !promoInput.trim()}
+                onClick={handleApplyPromo}
+                className="gz-btn-secondary px-3.5 py-2 text-xs"
+              >
+                {promoLoading ? '...' : 'Применить'}
+              </button>
+            </div>
+            {promoError && <p className="text-xs text-rose-400">{promoError}</p>}
+            {appliedPromo && (
+              <p className="text-xs text-emerald-400">
+                Промокод {appliedPromo.code} применён (-{appliedPromo.discount_percent}%)
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-white/10 pt-4 text-sm">
+            <div className="flex justify-between text-zinc-400">
+              <span>Товары:</span>
+              <span className="text-zinc-200">{formatUZS(totalAmount)}</span>
+            </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between text-emerald-400">
+                <span>Скидка:</span>
+                <span>-{formatUZS(discountAmount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-zinc-400">
+              <span className="flex items-center gap-1">
+                <Truck className="h-3.5 w-3.5 text-cyan-400" /> Доставка:
+              </span>
+              <span className={deliveryFee === 0 ? 'text-emerald-400 font-medium' : 'text-zinc-200'}>
+                {deliveryFee === 0 ? 'Бесплатно' : formatUZS(deliveryFee)}
+              </span>
+            </div>
+          </div>
+
+          <div className="border-t border-white/10 pt-4 flex items-baseline justify-between gap-2">
             <span className="text-sm text-zinc-400">Итого к оплате</span>
-            <span className="text-2xl font-extrabold text-white">{formatUZS(totalAmount)}</span>
+            <span className="text-2xl font-extrabold text-white whitespace-nowrap">
+              {formatUZS(finalTotal)}
+            </span>
           </div>
 
           {error && (
@@ -334,7 +501,7 @@ export function CheckoutPage() {
 
           <p className="flex items-center gap-2 text-xs text-zinc-500">
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            Наличие товаров проверяется автоматически при оформлении.
+            Бесплатная доставка от {formatUZS(FREE_DELIVERY_THRESHOLD)}. Проверка наличия на сервере.
           </p>
         </div>
       </form>
