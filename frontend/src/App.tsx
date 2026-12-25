@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
@@ -45,6 +45,14 @@ const OrderTrackingPage = lazy(() =>
   import('./pages/OrderTrackingPage').then((m) => ({ default: m.OrderTrackingPage }))
 );
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 function PageLoader() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
@@ -64,6 +72,7 @@ export function App() {
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AuthProvider>
         <CartProvider>
           <FavoritesProvider>

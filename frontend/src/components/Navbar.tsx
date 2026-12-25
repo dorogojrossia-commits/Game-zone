@@ -132,6 +132,11 @@ export function Navbar() {
         </div>
       </div>
 
+      {/* Always-visible search bar on mobile */}
+      <div className="md:hidden border-t border-white/[0.06] px-4 py-2.5 bg-[#07070b]/95">
+        <SmartSearch />
+      </div>
+
       {mobileOpen && (
         <div className="lg:hidden border-t border-white/10 bg-[#0b0b12] px-4 py-4 space-y-4">
           <SmartSearch onNavigate={() => setMobileOpen(false)} />

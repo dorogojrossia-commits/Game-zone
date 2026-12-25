@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Clock, Search, TrendingUp, X } from 'lucide-react';
+import { Clock, FolderTree, Search, TrendingUp, X } from 'lucide-react';
 import { cachedApiFetch } from '../lib/cache';
 import { formatUZS } from '../lib/format';
 import { addSearchHistory, clearSearchHistory, getSearchHistory } from '../lib/recentlyViewed';
-import { Product } from '../types';
+import { Category, Product } from '../types';
 
 const POPULAR_QUERIES = ['Logitech', 'Razer', 'Wooting', 'RTX 4070', 'Монитор', 'DualSense'];
 
@@ -17,7 +17,9 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Product[]>([]);
+  const [matchedCategories, setMatchedCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [history, setHistory] = useState<string[]>(() => getSearchHistory());
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -36,18 +38,34 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
     const q = query.trim();
     if (q.length < 2) {
       setResults([]);
+      setMatchedCategories([]);
+      setSearchError('');
       setLoading(false);
       return;
     }
 
     setLoading(true);
+    setSearchError('');
     const timer = setTimeout(() => {
-      cachedApiFetch<{ products: Product[] }>(
-        `/api/products?search=${encodeURIComponent(q)}&limit=6`,
-        30_000
-      )
-        .then((res) => setResults(res.products))
-        .catch(() => setResults([]))
+      Promise.all([
+        cachedApiFetch<{ products: Product[] }>(
+          `/api/products?search=${encodeURIComponent(q)}&limit=6`,
+          30_000
+        ),
+        cachedApiFetch<{ categories: Category[] }>('/api/categories', 120_000),
+      ])
+        .then(([prodRes, catRes]) => {
+          setResults(prodRes.products);
+          const lower = q.toLowerCase();
+          setMatchedCategories(
+            catRes.categories.filter((c) => c.name.toLowerCase().includes(lower)).slice(0, 3)
+          );
+        })
+        .catch(() => {
+          setResults([]);
+          setMatchedCategories([]);
+          setSearchError('Не удалось выполнить поиск. Попробуйте ещё раз.');
+        })
         .finally(() => setLoading(false));
     }, 220);
 
@@ -81,7 +99,7 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
             setQuery(e.target.value);
             setOpen(true);
           }}
-          placeholder="Поиск мышек, клавиатур, мониторов..."
+          placeholder="Поиск товаров и категорий..."
           className="w-full rounded-xl bg-white/[0.05] border border-white/10 py-2 !pl-10 pr-8 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-violet-500 focus:bg-white/[0.08] transition-all"
         />
         {query && (
@@ -90,6 +108,8 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
             onClick={() => {
               setQuery('');
               setResults([]);
+              setMatchedCategories([]);
+              setSearchError('');
             }}
             aria-label="Очистить поиск"
             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
@@ -100,12 +120,14 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
       </form>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-white/10 bg-[#0d0d16]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+        <div className="absolute right-0 top-full mt-2 z-[60] w-full min-w-[280px] sm:w-[380px] rounded-2xl border border-white/10 bg-[#0d0d16]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
           {query.trim().length >= 2 ? (
-            <div className="p-2">
+            <div className="p-2 max-h-[70vh] overflow-y-auto">
               {loading ? (
                 <p className="p-3 text-xs text-zinc-400">Поиск товаров...</p>
-              ) : results.length === 0 ? (
+              ) : searchError ? (
+                <p className="p-3 text-xs text-rose-400">{searchError}</p>
+              ) : results.length === 0 && matchedCategories.length === 0 ? (
                 <div className="p-4 text-center space-y-1">
                   <p className="text-sm font-medium text-zinc-200">Ничего не найдено</p>
                   <p className="text-xs text-zinc-500">
@@ -123,7 +145,29 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
+                  {matchedCategories.length > 0 && (
+                    <div className="pb-1 border-b border-white/[0.06] space-y-1">
+                      <p className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Категории
+                      </p>
+                      {matchedCategories.map((cat) => (
+                        <Link
+                          key={cat.id}
+                          to={`/catalog?category=${cat.slug}`}
+                          onClick={() => {
+                            setOpen(false);
+                            onNavigate?.();
+                          }}
+                          className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-cyan-300 hover:bg-white/[0.06]"
+                        >
+                          <FolderTree className="h-3.5 w-3.5 shrink-0" />
+                          <span>{cat.name}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
                   {results.map((p) => (
                     <Link
                       key={p.id}
@@ -142,7 +186,7 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-white">{p.name}</p>
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-zinc-400 truncate">
                           {p.brand} {p.categories?.name ? `• ${p.categories.name}` : ''}
                         </p>
                       </div>
@@ -151,6 +195,7 @@ export function SmartSearch({ onNavigate, className = '' }: SmartSearchProps) {
                       </span>
                     </Link>
                   ))}
+
                   <button
                     type="button"
                     onClick={() => submitSearch(query)}

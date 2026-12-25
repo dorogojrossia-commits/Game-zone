@@ -3,10 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
+  ClipboardEdit,
   Clock,
   Cpu,
+  CreditCard,
   Flame,
   Headphones,
+  MousePointerClick,
+  PackageCheck,
   ShieldCheck,
   Sparkles,
   Star,
@@ -27,7 +31,39 @@ interface HomeReview {
   products?: { name: string; slug: string } | null;
 }
 
+const HOW_TO_BUY_STEPS = [
+  {
+    num: 1,
+    title: 'Выбери товар',
+    short: 'Найдите нужный девайс в каталоге через умный поиск или фильтры.',
+    detail: 'Сравнивайте характеристики, читайте отзывы покупателей и добавляйте понравившиеся модели в корзину или нажимайте «Купить сейчас».',
+    icon: MousePointerClick,
+  },
+  {
+    num: 2,
+    title: 'Заполни необходимые данные',
+    short: 'Укажите имя, телефон и адрес доставки при оформлении заказа.',
+    detail: 'Если вы вошли в личный кабинет, ваши данные и сохранённые адреса подставятся автоматически. Здесь же можно применить промокод.',
+    icon: ClipboardEdit,
+  },
+  {
+    num: 3,
+    title: 'Оплати заказ',
+    short: 'Выберите удобный способ: наличные, карта Uzcard/Humo, Click или Payme.',
+    detail: 'Менеджер свяжется с вами для подтверждения заказа, наличия товара и согласования времени доставки.',
+    icon: CreditCard,
+  },
+  {
+    num: 4,
+    title: 'Получи товар',
+    short: 'Быстрая доставка по Ташкенту в день заказа и по всему Узбекистану.',
+    detail: 'Отслеживайте статус заказа в разделе «Мои заказы» в личном кабинете или по номеру заказа.',
+    icon: PackageCheck,
+  },
+];
+
 export function HomePage() {
+  const [activeStep, setActiveStep] = useState(0);
   const [categories, setCategories] = useState<Category[]>(
     () => getCachedSync<{ categories: Category[] }>('/api/categories')?.categories || []
   );
@@ -293,6 +329,75 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+      {/* Interactive How to Buy Section */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="gz-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-white">Как купить в GameZone</h2>
+              <p className="text-sm text-zinc-400">
+                4 простых шага от выбора девайса до получения заказа
+              </p>
+            </div>
+            <Link to="/catalog" className="gz-btn-primary">
+              Перейти в каталог
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {HOW_TO_BUY_STEPS.map((step, idx) => {
+              const Icon = step.icon;
+              const isActive = activeStep === idx;
+              return (
+                <button
+                  key={step.num}
+                  type="button"
+                  onClick={() => setActiveStep(idx)}
+                  className={`text-left rounded-2xl border p-5 transition-all ${
+                    isActive
+                      ? 'border-violet-500 bg-violet-500/10 shadow-glow'
+                      : 'border-white/[0.08] bg-[#0b0b12] hover:border-white/20'
+                  }`}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <span
+                      className={`flex h-8 w-8 items-center justify-center rounded-xl text-xs font-extrabold ${
+                        isActive
+                          ? 'bg-gradient-to-r from-violet-600 to-cyan-500 text-white'
+                          : 'bg-white/[0.07] text-zinc-300'
+                      }`}
+                    >
+                      0{step.num}
+                    </span>
+                    <Icon
+                      className={`h-5 w-5 ${isActive ? 'text-cyan-400' : 'text-zinc-400'}`}
+                    />
+                  </div>
+                  <h3 className="text-base font-bold text-white">{step.title}</h3>
+                  <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">{step.short}</p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#0a0a10] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-zinc-300">
+              <strong className="text-cyan-400">
+                Шаг {HOW_TO_BUY_STEPS[activeStep].num}: {HOW_TO_BUY_STEPS[activeStep].title} —{' '}
+              </strong>
+              {HOW_TO_BUY_STEPS[activeStep].detail}
+            </p>
+            <Link
+              to="/catalog"
+              className="text-xs font-semibold text-violet-300 hover:text-violet-200 whitespace-nowrap"
+            >
+              Открыть каталог →
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* Store Advantages & PC Builder CTA */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6">

@@ -1,11 +1,77 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Heart, LogOut, MapPin, Package, Plus, ShieldCheck, Trash2, User } from 'lucide-react';
+import {
+  Award,
+  CheckCircle2,
+  Eye,
+  Heart,
+  LogOut,
+  MapPin,
+  Package,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { apiFetch } from '../lib/api';
-import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, formatUZS } from '../lib/format';
+import { PAYMENT_METHOD_LABELS, formatUZS } from '../lib/format';
 import { DeliveryAddress, Order } from '../types';
+
+const PROGRESS_STEPS = [
+  'Ожидает оплаты',
+  'Оплачен',
+  'В обработке',
+  'Выполнен',
+];
+
+function getOrderProgress(order: Order): {
+  label: string;
+  color: string;
+  stepIndex: number;
+  isCancelled: boolean;
+} {
+  if (order.order_status === 'cancelled') {
+    return {
+      label: 'Отменён',
+      color: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+      stepIndex: -1,
+      isCancelled: true,
+    };
+  }
+  if (order.order_status === 'delivered') {
+    return {
+      label: 'Выполнен',
+      color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+      stepIndex: 3,
+      isCancelled: false,
+    };
+  }
+  if (['confirmed', 'processing', 'shipped'].includes(order.order_status)) {
+    return {
+      label: 'В обработке',
+      color: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+      stepIndex: 2,
+      isCancelled: false,
+    };
+  }
+  if (order.payment_status === 'paid') {
+    return {
+      label: 'Оплачен',
+      color: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+      stepIndex: 1,
+      isCancelled: false,
+    };
+  }
+  return {
+    label: 'Ожидает оплаты',
+    color: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    stepIndex: 0,
+    isCancelled: false,
+  };
+}
 
 export function AccountPage() {
   const { user, profile, isAdmin, loading, refreshProfile, signOut } = useAuth();
@@ -31,6 +97,8 @@ export function AccountPage() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -51,9 +119,10 @@ export function AccountPage() {
   useEffect(() => {
     if (!user) return;
     setOrdersLoading(true);
+    setOrdersError('');
     apiFetch<{ orders: Order[] }>('/api/orders/my')
       .then((res) => setOrders(res.orders))
-      .catch(console.error)
+      .catch((err: Error) => setOrdersError(err.message || 'Не удалось загрузить заказы'))
       .finally(() => setOrdersLoading(false));
 
     loadAddresses(user.id);
@@ -410,12 +479,12 @@ export function AccountPage() {
           </div>
         </div>
 
-        {/* Order History */}
+        {/* Order History ("Мои заказы") */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-lg font-bold text-white">
               <Package className="h-5 w-5 text-cyan-400" />
-              История заказов
+              Мои заказы
             </h2>
             <Link to="/track-order" className="text-xs font-medium text-cyan-400 hover:underline">
               Отследить заказ по номеру →
@@ -424,22 +493,26 @@ export function AccountPage() {
 
           {ordersLoading ? (
             <div className="h-48 gz-card animate-pulse bg-white/[0.03]" />
+          ) : ordersError ? (
+            <div className="gz-card p-6 border-rose-500/30 bg-rose-500/10 text-sm text-rose-300">
+              {ordersError}
+            </div>
           ) : orders.length === 0 ? (
             <div className="gz-card p-8 text-center space-y-3">
-              <p className="text-sm text-zinc-400">У вас пока нет оформленных заказов.</p>
-              <Link to="/catalog" className="gz-btn-secondary">
-                Перейти в каталог
+              <p className="text-base font-semibold text-white">У вас пока нет заказов</p>
+              <p className="text-xs text-zinc-400">
+                Выберите игровую периферию или комплектующие в нашем каталоге.
+              </p>
+              <Link to="/catalog" className="gz-btn-primary inline-flex">
+                Открыть каталог
               </Link>
             </div>
           ) : (
             <div className="space-y-4">
               {orders.map((order) => {
-                const statusInfo = ORDER_STATUS_LABELS[order.order_status] || {
-                  label: order.order_status,
-                  color: 'bg-white/10 text-zinc-300 border-white/10',
-                };
+                const progress = getOrderProgress(order);
                 return (
-                  <div key={order.id} className="gz-card p-5 space-y-3">
+                  <div key={order.id} className="gz-card p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
                       <div>
                         <span className="font-mono text-sm font-bold text-white">
@@ -450,35 +523,67 @@ export function AccountPage() {
                         </p>
                       </div>
                       <span
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${statusInfo.color}`}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${progress.color}`}
                       >
-                        {statusInfo.label}
+                        {progress.label}
                       </span>
                     </div>
+
+                    {/* Visual Progress Bar */}
+                    {!progress.isCancelled && (
+                      <div className="grid grid-cols-4 gap-2">
+                        {PROGRESS_STEPS.map((stepLabel, idx) => {
+                          const done = idx <= progress.stepIndex;
+                          return (
+                            <div key={stepLabel} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full transition-all ${
+                                  done
+                                    ? 'bg-gradient-to-r from-violet-500 to-cyan-400'
+                                    : 'bg-white/10'
+                                }`}
+                              />
+                              <p
+                                className={`text-[10px] sm:text-[11px] truncate ${
+                                  done ? 'text-zinc-200 font-medium' : 'text-zinc-500'
+                                }`}
+                              >
+                                {stepLabel}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     <div className="space-y-1.5">
                       {(order.order_items || []).map((item) => (
                         <div
                           key={item.id}
-                          className="flex justify-between text-sm text-zinc-300"
+                          className="flex justify-between gap-3 text-sm text-zinc-300"
                         >
-                          <span>
+                          <span className="truncate">
                             {item.product_name} × {item.quantity}
                           </span>
-                          <span className="font-medium text-white">
+                          <span className="font-medium text-white shrink-0">
                             {formatUZS(item.unit_price * item.quantity)}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-sm">
-                      <span className="text-zinc-400">
-                        Оплата: {PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-3 text-sm">
                       <span className="text-base font-extrabold text-white">
                         Итого: {formatUZS(order.total_amount)}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="gz-btn-secondary px-3.5 py-2 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-cyan-400" />
+                        Подробнее
+                      </button>
                     </div>
                   </div>
                 );
@@ -487,6 +592,136 @@ export function AccountPage() {
           )}
         </div>
       </div>
+
+      {/* Order Details Modal */}
+      {selectedOrder && (
+        <div
+          onClick={() => setSelectedOrder(null)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="gz-card w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-white font-mono">
+                  Заказ #{selectedOrder.id.slice(0, 8)}
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  {new Date(selectedOrder.created_at).toLocaleString('ru-RU')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                aria-label="Закрыть"
+                className="p-1.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const prog = getOrderProgress(selectedOrder);
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-zinc-400">Текущий статус:</span>
+                    <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${prog.color}`}>
+                      {prog.label}
+                    </span>
+                  </div>
+                  {!prog.isCancelled && (
+                    <div className="grid grid-cols-4 gap-2 pt-1">
+                      {PROGRESS_STEPS.map((st, idx) => {
+                        const done = idx <= prog.stepIndex;
+                        return (
+                          <div key={st} className="text-center space-y-1">
+                            <div
+                              className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold ${
+                                done
+                                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300'
+                                  : 'border-white/10 bg-white/[0.03] text-zinc-500'
+                              }`}
+                            >
+                              {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : idx + 1}
+                            </div>
+                            <p className={`text-[10px] ${done ? 'text-white' : 'text-zinc-500'}`}>
+                              {st}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="rounded-xl bg-[#0b0b12] border border-white/[0.06] p-4 space-y-2 text-xs">
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-400">Получатель:</span>
+                <span className="text-white text-right">{selectedOrder.customer_name}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-400">Телефон:</span>
+                <span className="text-white text-right">{selectedOrder.phone}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-400">Адрес доставки:</span>
+                <span className="text-white text-right">{selectedOrder.delivery_address}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-zinc-400">Способ оплаты:</span>
+                <span className="text-white text-right">
+                  {PAYMENT_METHOD_LABELS[selectedOrder.payment_method] || selectedOrder.payment_method}
+                </span>
+              </div>
+              {selectedOrder.comment && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-zinc-400">Комментарий:</span>
+                  <span className="text-zinc-200 text-right">{selectedOrder.comment}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Товары в заказе
+              </p>
+              {(selectedOrder.order_items || []).map((item) => (
+                <div key={item.id} className="flex justify-between text-zinc-200">
+                  <span>
+                    {item.product_name} × {item.quantity}
+                  </span>
+                  <span className="font-semibold text-white">
+                    {formatUZS(item.unit_price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+              {Number(selectedOrder.discount_amount || 0) > 0 && (
+                <div className="flex justify-between text-xs text-emerald-400">
+                  <span>Скидка ({selectedOrder.promo_code}):</span>
+                  <span>-{formatUZS(Number(selectedOrder.discount_amount))}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-zinc-400">
+                <span>Доставка:</span>
+                <span>
+                  {Number(selectedOrder.delivery_fee || 0) === 0
+                    ? 'Бесплатно'
+                    : formatUZS(Number(selectedOrder.delivery_fee))}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-white/10 pt-2.5 text-base font-extrabold text-white">
+                <span>Итого:</span>
+                <span>{formatUZS(selectedOrder.total_amount)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

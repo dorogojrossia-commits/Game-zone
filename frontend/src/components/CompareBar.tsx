@@ -1,11 +1,12 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { GitCompareArrows, X } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 
 export function CompareBar() {
   const { compareItems, clearCompare } = useCompare();
+  const { pathname } = useLocation();
 
-  if (compareItems.length === 0) return null;
+  if (compareItems.length === 0 || pathname === '/compare') return null;
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-xl rounded-2xl border border-violet-500/40 bg-[#10101a]/95 px-4 py-3 backdrop-blur-xl shadow-2xl flex items-center justify-between gap-3">

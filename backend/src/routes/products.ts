@@ -113,7 +113,18 @@ router.get('/', async (req: Request, res: Response) => {
       .eq('is_active', true);
 
     if (search) {
-      query = query.or(`name.ilike.%${search}%,brand.ilike.%${search}%,description.ilike.%${search}%`);
+      const { data: matchingCats } = await supabase
+        .from('categories')
+        .select('id')
+        .ilike('name', `%${search}%`);
+      const catIds = (matchingCats || []).map((c) => c.id);
+      if (catIds.length > 0) {
+        query = query.or(
+          `name.ilike.%${search}%,brand.ilike.%${search}%,description.ilike.%${search}%,category_id.in.(${catIds.join(',')})`
+        );
+      } else {
+        query = query.or(`name.ilike.%${search}%,brand.ilike.%${search}%,description.ilike.%${search}%`);
+      }
     }
     if (categoryIdFilter) {
       query = query.eq('category_id', categoryIdFilter);
